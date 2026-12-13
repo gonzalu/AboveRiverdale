@@ -797,3 +797,62 @@ class TestDataDir:
         monkeypatch.setenv("XDG_DATA_HOME", "/data")
         cfg = config.parse(MINIMAL + '[log]\npath = "/elsewhere/log.jsonl"\n')
         assert cfg.log_path == Path("/elsewhere/log.jsonl")
+
+
+class TestReceiversDatabaseAndWeb:
+    def test_absent_by_default(self):
+        cfg = config.parse(MINIMAL)
+        assert len(cfg.source.urls) == 1
+        assert cfg.airframes is None and cfg.web is None
+
+    def test_several_receivers(self):
+        cfg = config.parse(MINIMAL + '[source]\nurls = ["http://a/", "http://b/"]\n')
+        assert cfg.source.urls == ("http://a/", "http://b/")
+
+    @pytest.mark.parametrize(
+        "lines", ["urls = []", 'urls = ["http://a/", "http://a/"]', 'url = "u"\nurls = ["v"]']
+    )
+    def test_bad_receivers(self, lines):
+        with pytest.raises(config.ConfigError, match="source"):
+            config.parse(MINIMAL + f"[source]\n{lines}\n")
+
+    def test_empty_sections_turn_them_on(self):
+        cfg = config.parse(MINIMAL + "[aircraft_db]\n[web]\n")
+        assert cfg.airframes is not None and cfg.web.port == 8095
+
+    def test_airline_must_be_a_callsign_prefix(self):
+        rule = "[[post.rules]]\nskip = true\nairline = [{}]\n"
+        assert config.parse(MINIMAL + rule.format('"ual"')).post.rules[0].airline_codes == {"UAL"}
+        with pytest.raises(config.ConfigError, match="airline"):
+            config.parse(MINIMAL + rule.format('"United"'))
+
+
+def starter(**entry):
+    """Why the starter config skips this aircraft, and the tags it gives it."""
+    from test_web import sighting
+
+    from abovetustin.post.template import matched_tags, skipped_by
+
+    text = (Path(__file__).parents[1] / "deploy" / "config.classic.toml").read_text("utf-8")
+    post = config.parse(text).post
+    s = sighting(entry.pop("flight", ""), **entry)
+    return skipped_by(s, post), matched_tags(s, post)
+
+
+def test_starter_config_skips_airliners_and_posts_the_rest():
+    for flight in ("UAL123", "RPA4534", "EDV5012", "SWA9"):
+        assert starter(flight=flight, t="B738")[0] is not None
+    for entry, tag in (
+        ({"flight": "AF1", "t": "B742", "desc": "Boeing VC-25A", "dbFlags": 1}, "#AirForceOne"),
+        ({"flight": "RCH123", "t": "C17", "dbFlags": 1}, "#Military"),
+        ({"flight": "EJA123", "t": "C68A"}, "#BizJet"),
+        ({"flight": "N123", "t": "DHC2"}, "#Seaplane"),
+        ({"flight": "N208", "t": "C208", "ownOp": "TAILWIND AIR LLC"}, "#Seaplane"),
+    ):
+        skip, tags = starter(**entry)
+        assert skip is None and tag in tags
+    assert starter(t="CRJ9")[0] is not None  # no callsign, but plainly an airliner
+    assert starter(t="B738", dbFlags=1)[0] is None
+    assert starter(t="SR22")[0] is None
+    assert starter(flight="N5372S", t="SR22")[0] is None
+    assert "#Seaplane" not in starter(flight="N208", t="C208")[1]

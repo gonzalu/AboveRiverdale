@@ -2,6 +2,7 @@
 #
 #   ./config/config.toml   your settings, copied from deploy/config.classic.toml
 #   ./data/                the sightings log, the images and the X tokens
+#   http://THIS-MACHINE:8095/   what the bot has been doing
 #   ./.env                 optional; "BOT_FLAGS=" in it turns posting on
 #
 # Without that line the bot runs with --dry-run: it logs and draws, and posts nothing.
@@ -18,6 +19,8 @@ services:
     shm_size: 1gb
     environment:
       TZ: ${TZ:-America/New_York}
+    ports:
+      - "${WEB_PORT:-8095}:8095"
     volumes:
       - ./config:/config:ro
       - ./data:/data

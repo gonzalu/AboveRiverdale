@@ -42,6 +42,8 @@ from abovetustin.render.classic import (
 from abovetustin.render.tar1090 import CENTER_MODES, PHOTO_SOURCES, RenderConfig
 from abovetustin.source.aeroapi import DEFAULT_URL as DEFAULT_AEROAPI_URL
 from abovetustin.source.aeroapi import AeroApiConfig
+from abovetustin.source.airframes import DEFAULT_URL as DEFAULT_AIRFRAMES_URL
+from abovetustin.source.airframes import AirframeConfig
 from abovetustin.source.airlines import DEFAULT_URL as DEFAULT_AIRLINES_URL
 from abovetustin.source.airlines import AirlineConfig
 from abovetustin.source.photos import PhotoConfig
@@ -57,6 +59,7 @@ from abovetustin.source.routes import (
 )
 from abovetustin.source.routes import DEFAULT_URL as DEFAULT_ROUTES_URL
 from abovetustin.tracker import TrackerConfig
+from abovetustin.web import WebConfig
 
 DEFAULT_PATH = Path("~/.config/abovetustin/config.toml")
 DEFAULT_SOURCE_URL = "http://localhost/tar1090/data/aircraft.json"
@@ -96,6 +99,7 @@ _RULE_FLAGS = (
     "on_ground",
     "military",
     "interesting",
+    "callsign_known",
     "desc_known",
     "year_known",
     "route_known",
@@ -109,6 +113,7 @@ _RULE_LISTS = {
     "desc_contains": "desc_contains",
     "operator_contains": "operator_contains",
     "route_source": "route_sources",
+    "airline": "airline_codes",
 }
 _RULE_YEARS = ("year_min", "year_max")
 _RULE_COUNTS = ("seen_min", "seen_max")
@@ -130,9 +135,14 @@ class ConfigError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class SourceConfig:
-    url: str
+    #: One or more receivers; with several, what they hear is merged.
+    urls: tuple[str, ...]
     poll_interval_s: float
     timeout_s: float
+
+    @property
+    def url(self) -> str:
+        return ", ".join(self.urls)
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +162,10 @@ class Config:
     routes: RouteConfig | None
     #: None when the airline list is disabled.
     airlines: AirlineConfig | None
+    #: None without an [aircraft_db] section: only what the receiver says is known.
+    airframes: AirframeConfig | None
+    #: None without a [web] section: no status page.
+    web: WebConfig | None
     #: None without an [aeroapi] section: no paid route lookups.
     aeroapi: AeroApiConfig | None
     #: planespotters.net lookups, for the map's panel and the post's own photo;
@@ -196,6 +210,8 @@ def parse(text: str) -> Config:
     routes = _Section(data, "routes", required=False)
     airlines = _Section(data, "airlines", required=False)
     aeroapi = _Section(data, "aeroapi", required=False)
+    aircraft_db = _Section(data, "aircraft_db", required=False)
+    web = _Section(data, "web", required=False)
     post = _Section(data, "post", required=False)
     bluesky = _Section(data, "bluesky", required=False)
     threads = _Section(data, "threads", required=False)
@@ -245,7 +261,7 @@ def parse(text: str) -> Config:
     return Config(
         receiver=(receiver.number("latitude_deg"), receiver.number("longitude_deg")),
         source=SourceConfig(
-            url=source.string("url", DEFAULT_SOURCE_URL),
+            urls=_source_urls(source),
             poll_interval_s=source.quantity("poll_interval", "s", "1 s"),
             timeout_s=source.quantity("timeout", "s", "10 s"),
         ),
@@ -306,6 +322,23 @@ def parse(text: str) -> Config:
                 refresh_s=airlines.quantity("refresh", "s", "30 d"),
             )
             if airlines.boolean("enabled", True)
+            else None
+        ),
+        airframes=(
+            AirframeConfig(
+                url=aircraft_db.string("url", DEFAULT_AIRFRAMES_URL),
+                path=Path(
+                    aircraft_db.string("path", str(data_dir() / "aircraft.sqlite"))
+                ).expanduser(),
+                timeout_s=aircraft_db.quantity("timeout", "s", "2 min"),
+                refresh_s=aircraft_db.quantity("refresh", "s", "30 d"),
+            )
+            if "aircraft_db" in data and aircraft_db.boolean("enabled", True)
+            else None
+        ),
+        web=(
+            WebConfig(host=web.string("host", "0.0.0.0"), port=web.integer("port", 8095))
+            if "web" in data and web.boolean("enabled", True)
             else None
         ),
         aeroapi=(
@@ -372,6 +405,18 @@ def parse(text: str) -> Config:
         threads_post=threads_post,
         x_post=x_post,
     )
+
+
+def _source_urls(source: _Section) -> tuple[str, ...]:
+    """``[source] urls``, or ``url`` when there is only one."""
+    if "urls" not in source.table:
+        return (source.string("url", DEFAULT_SOURCE_URL),)
+    if "url" in source.table:
+        raise ConfigError("[source] takes url or urls, not both")
+    urls = source.strings("urls")
+    if not urls or len(set(urls)) != len(urls):
+        raise ConfigError("[source] urls must list at least one receiver, each of them once")
+    return tuple(urls)
 
 
 def _topic_tag(threads: _Section) -> str | bool:
@@ -537,6 +582,14 @@ def _rule(post: _Section, index: int, raw: Any, name: str | None = None) -> Rule
                         "or a word like helicopter"
                     )
                 fields[field] = frozenset(c for c in codes if c is not None)
+            elif key == "airline":
+                bad = [v for v in values if not (len(v) == 3 and v.isalpha())]
+                if bad:
+                    raise ConfigError(
+                        f"[{section.name}] airline: {', '.join(bad)} is not a three-letter "
+                        'callsign prefix like "UAL"'
+                    )
+                fields[field] = frozenset(v.upper() for v in values)
             elif key == "route_source":
                 bad = sorted(set(values) - set(KNOWN_SOURCES))
                 if bad:

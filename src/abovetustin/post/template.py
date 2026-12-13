@@ -22,6 +22,7 @@ from string import Template
 from abovetustin import geomath, units
 from abovetustin.post.names import tidy_description, tidy_owner
 from abovetustin.route import Airport, Route
+from abovetustin.source.airlines import airline_code
 from abovetustin.tracker import Sighting
 from abovetustin.units import Magnitude
 
@@ -156,6 +157,8 @@ class Rule:
     #: Needs readsb's aircraft database; see :attr:`Aircraft.military`.
     military: bool | None = None
     interesting: bool | None = None
+    #: Whether the aircraft sent a callsign.
+    callsign_known: bool | None = None
     #: Whether readsb's database had a long type name, or a year, for the aircraft.
     desc_known: bool | None = None
     year_known: bool | None = None
@@ -167,6 +170,8 @@ class Rule:
     #: in the airline or owner.
     desc_contains: tuple[str, ...] = ()
     operator_contains: tuple[str, ...] = ()
+    #: Callsign prefixes of airlines (``UAL``), upper case; one must match.
+    airline_codes: frozenset[str] = frozenset()
     year_min: int | None = None
     year_max: int | None = None
     #: Whether the callsign's route was found.
@@ -204,6 +209,7 @@ class Rule:
             self.on_ground is None or a.on_ground == self.on_ground,
             self.military is None or a.military == self.military,
             self.interesting is None or a.interesting == self.interesting,
+            self.callsign_known is None or (a.flight is not None) == self.callsign_known,
             self.desc_known is None or (a.description is not None) == self.desc_known,
             self.year_known is None or (a.year is not None) == self.year_known,
             not self.aircraft_types or (a.aircraft_type or "").upper() in self.aircraft_types,
@@ -212,6 +218,7 @@ class Rule:
             _contains_any(
                 " | ".join(filter(None, (sighting.operator, a.owner))), self.operator_contains
             ),
+            not self.airline_codes or airline_code(a.flight) in self.airline_codes,
             _within(a.year, self.year_min, self.year_max),
             self.route_known is None or (sighting.route is not None) == self.route_known,
             self.destination_known is None

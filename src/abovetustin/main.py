@@ -22,7 +22,7 @@ from abovetustin.post.images import ImageDirectory
 from abovetustin.post.jsonl import JsonlLog, read
 from abovetustin.post.links import tracking_links
 from abovetustin.post.seen import SeenCounter
-from abovetustin.post.template import compose, skip_rules_need_route, skipped_by
+from abovetustin.post.template import PostConfig, compose, skip_rules_need_route, skipped_by
 from abovetustin.post.text import summary
 from abovetustin.post.threads import ThreadsPoster
 from abovetustin.post.webhook import WebhookPoster, render_url
@@ -32,8 +32,10 @@ from abovetustin.render.classic import ClassicRenderer
 from abovetustin.render.tar1090 import RenderError, Tar1090Renderer, browser_problem
 from abovetustin.source import readsb
 from abovetustin.source.aeroapi import AeroApi
+from abovetustin.source.airframes import AirframeDatabase
 from abovetustin.source.airlines import AirlineDirectory
 from abovetustin.source.photos import Photo, PhotoLookup
+from abovetustin.source.receivers import Receivers
 from abovetustin.source.route_chain import Plausibility, RouteChain, RouteSource
 from abovetustin.source.routes import (
     FLIGHTAWARE,
@@ -43,6 +45,7 @@ from abovetustin.source.routes import (
     StandingDataSource,
 )
 from abovetustin.tracker import Sighting, Tracker
+from abovetustin.web import Live, Page, serve
 
 log = logging.getLogger("abovetustin")
 
@@ -280,8 +283,26 @@ def main(argv: Sequence[str] | None = None) -> int:
         cfg.image_dir if cfg.render else "nowhere (rendering disabled)",
     )
 
+    receivers = _receivers(cfg)
+    airframes = None if cfg.airframes is None else AirframeDatabase.load(cfg.airframes)
+    live = Live(mode, receivers.status, dry_run=args.dry_run)
+
     def fetch() -> readsb.Snapshot:
-        return readsb.fetch(cfg.source.url, cfg.receiver, cfg.source.timeout_s)
+        snapshot = receivers()
+        if airframes is not None:
+            snapshot = replace(snapshot, aircraft=tuple(map(airframes.fill, snapshot.aircraft)))
+        live.polled_at, live.aircraft = snapshot.observed_at, snapshot.aircraft
+        return snapshot
+
+    if cfg.web is not None:
+        post_config, max_length = _shown_post(cfg)
+        page = Page(cfg.log_path, cfg.image_dir, post_config, max_length, live)
+        try:
+            serve(cfg.web, page)
+        except OSError as exc:
+            log.error("no web page: port %d: %s", cfg.web.port, exc)
+        else:
+            log.info("web page on port %d", cfg.web.port)
 
     routes = _route_chain(cfg)
     needs_route = skip_rules_need_route(cfg.post)
@@ -369,6 +390,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
+def _receivers(cfg: config_module.Config) -> Receivers:
+    return Receivers(
+        cfg.source.urls, lambda url: readsb.fetch(url, cfg.receiver, cfg.source.timeout_s)
+    )
+
+
+def _shown_post(cfg: config_module.Config) -> tuple[PostConfig, int]:
+    """Whose version of the post the web page shows, and how long it may be: X's
+    unless only another network is configured."""
+    if cfg.x is None and cfg.bluesky is not None:
+        return cfg.bluesky_post, MAX_LENGTH
+    if cfg.x is None and cfg.threads is not None:
+        return cfg.threads_post, threads_module.MAX_LENGTH
+    return cfg.x_post, x_module.MAX_LENGTH
+
+
 def _social(
     bluesky: BlueskyPoster | None, threads: ThreadsPoster | None, x: XPoster | None = None
 ) -> Sink:
@@ -439,17 +476,30 @@ def _check(cfg: config_module.Config, verbose: bool = False) -> int:
     Webhooks are not called: the config load validated them, and a display
     that happens to be busy or off should not keep the service down. With
     ``verbose``, each webhook's URL is shown for the last logged sighting."""
-    try:
-        snapshot = readsb.fetch(cfg.source.url, cfg.receiver, cfg.source.timeout_s)
-    except Exception as exc:
-        log.error("receiver: cannot read %s: %s", cfg.source.url, exc)
+    snapshot = None
+    for url in cfg.source.urls:
+        try:
+            answer = readsb.fetch(url, cfg.receiver, cfg.source.timeout_s)
+        except Exception as exc:
+            log.error("receiver: cannot read %s: %s", url, exc)
+            continue
+        log.info("receiver: %d aircraft with positions at %s", len(answer.aircraft), url)
+        if snapshot is None or len(answer.aircraft) > len(snapshot.aircraft):
+            snapshot = answer
+    if snapshot is None:
         return 1
-    log.info("receiver: %d aircraft with positions at %s", len(snapshot.aircraft), cfg.source.url)
+    if cfg.airframes is not None:
+        airframes = AirframeDatabase.load(cfg.airframes)
+        if not len(airframes):
+            log.error("aircraft database: none at %s", cfg.airframes.path)
+            return 1
+        log.info("aircraft database: %d aircraft", len(airframes))
     # readsb omits dbFlags when zero, so its presence proves nothing; the
     # registration and type fields come from the same database and are common.
     has_database = any(a.registration or a.aircraft_type for a in snapshot.aircraft)
     if (
-        snapshot.aircraft
+        cfg.airframes is None
+        and snapshot.aircraft
         and not has_database
         and any(r.military is not None for r in cfg.post.rules)
     ):

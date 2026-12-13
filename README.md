@@ -18,13 +18,16 @@ for the closest approach, draws a map and writes a post like this:
 This is [Kevin Brandon's AboveTustin](https://github.com/kevinabrandon/AboveTustin)
 with one big addition: the **classic map style**, which brings back the look this
 bot posted in 2018. It needs only the `aircraft.json` that PiAware already serves,
-so there is **no tar1090 to install**.
+so there is **no tar1090 to install**. It also reads several receivers at once, knows what
+every aircraft is, leaves out the everyday airliners, and has a web page showing what it
+has caught.
 
 ---
 
 - [What you need](#what-you-need)
 - [Install](#install)
 - [Everyday commands](#everyday-commands)
+- [The web page](#the-web-page)
 - [Updating](#updating)
 - [Posting to X](#posting-to-x)
 - [Settings](#settings)
@@ -82,8 +85,7 @@ Change the lines marked `CHANGE`:
 | Setting | What to put |
 |---|---|
 | `latitude_deg`, `longitude_deg` | Where your antenna is |
-| `url` under `[source]` | Your Pi's address in place of `YOUR-PI` |
-| `aircraft_db_url` | The same address |
+| `urls` under `[source]` | Your Pi's address in place of `YOUR-PI`. [Several are fine](#receivers-source) |
 | `operator_contact`, `contact` | Your fork's web address. Map and route servers ask who is calling |
 
 Make `config` and `data` yourself, as above. If Docker has to create them, they
@@ -105,8 +107,8 @@ The first build takes a few minutes, because it downloads a browser to draw the 
 docker compose run --rm bot check
 ```
 
-You want to see your receiver with a number of aircraft, `chromium launches`, and
-`config ok`. `accounts: none configured` is right at this stage.
+You want to see each receiver with a number of aircraft, `aircraft database` with some
+650,000, `chromium launches`, and `config ok`. `accounts: none configured` is right at this stage.
 
 ### 5. Start it
 
@@ -122,7 +124,8 @@ after a crash or a reboot.
 sightings and draws their maps, so you can see what you would be posting. To turn
 posting on, see [Posting to X](#posting-to-x).
 
-Maps land in `data/abovetustin/images/`. An aircraft has to come inside the alarm
+See what it is doing at **`http://THIS-MACHINE:8095/`**. The maps themselves land in
+`data/abovetustin/images/`. An aircraft has to come inside the alarm
 zone (1.2 miles by default) and leave it again before there is anything to see, so
 give it time, or widen `distance_alarm` for a while.
 
@@ -130,6 +133,7 @@ give it time, or widen `distance_alarm` for a while.
 
 | To | Run |
 |---|---|
+| See what it has caught | Open `http://THIS-MACHINE:8095/` |
 | See whether it is running | `docker compose ps` |
 | Watch the log | `docker compose logs -f` |
 | See the last 50 lines | `docker compose logs --tail 50` |
@@ -146,6 +150,24 @@ What needs what:
 | `config/config.toml` | `docker compose restart` |
 | `.env` | `docker compose up -d` (a restart is not enough) |
 | The code | `docker compose up -d --build` |
+
+## The web page
+
+`http://THIS-MACHINE:8095/` shows what the bot is doing, and refreshes itself every 30
+seconds:
+
+- whether it is in dry-run or live, and whether data is coming in
+- each receiver, green or red, and how many aircraft it hears
+- the nearest aircraft right now
+- **Posts**: the map and the exact text of everything posted, or that would have been.
+  Once live, each links to the post on X
+- **Skipped**: what came through the zone but was left out by your rules
+
+It only shows things; nothing can be changed from it. It has no password and says how far
+aircraft are from you, so **keep it on your own network** and do not forward the port.
+
+To use another port, put `WEB_PORT=8100` in `.env` and run `docker compose up -d`. To turn
+the page off, remove the `[web]` section from `config.toml`.
 
 ## Updating
 
@@ -261,6 +283,30 @@ Bluesky and Threads work too; `config.example.toml` describes both.
 Everything is in `config/config.toml`. These are the ones you are most likely to
 change; [`config.example.toml`](config.example.toml) explains every setting.
 
+### Receivers: `[source]`
+
+List every receiver you have:
+
+```toml
+[source]
+urls = [
+    "http://PI-ON-THE-ROOF/skyaware/data/aircraft.json",
+    "http://PI-IN-THE-ATTIC/skyaware/data/aircraft.json",
+]
+```
+
+They are read together, once a second. An aircraft heard by several is taken from
+whichever has its freshest position. A receiver that stops answering, or keeps sending the
+same old data, is left out until it recovers, and the others carry on. The same Pi may be
+listed under two addresses, if it has two network connections.
+
+### What each aircraft is: `[aircraft_db]`
+
+PiAware does not say what type an aircraft is or who owns it, so the bot downloads the
+[tar1090 aircraft database](https://github.com/wiedehopf/tar1090-db) (9 MB) and looks each
+one up. It is what makes `${type}`, `${desc}`, `${owner}`, `${year}` and the `military` rule
+condition work. A copy older than `refresh` is replaced when the bot starts.
+
 ### When to post: `[tracker]`
 
 | Setting | Starter value | Meaning |
@@ -268,6 +314,41 @@ change; [`config.example.toml`](config.example.toml) explains every setting.
 | `distance_alarm` | `"1.2 mi"` | Post aircraft that come closer than this |
 | `elevation_alarm_deg` | `50` | ...or that rise higher than this many degrees above the horizon |
 | `wait_updates` | `4` | Seconds out of the zone before it posts |
+
+### What to post: the skip rules
+
+The starter settings leave out **everyday airliners** and post everything else: military,
+business jets, seaplanes, helicopters, private aircraft, cargo and the rarer airlines.
+
+The airlines are listed by the first three letters of the callsign, so `UAL123` is `UAL`.
+Add or remove them under the first `[[post.rules]]`:
+
+```toml
+[[post.rules]]
+skip = true
+military = false
+airline = ["AAL", "DAL", "UAL", "SWA", "EDV", "RPA"]
+```
+
+Want less? These leave out small private aircraft and helicopters too:
+
+```toml
+[[post.rules]]
+skip = true
+military = false
+category = ["light", "helicopter"]
+```
+
+What is skipped is still logged, and shown on the web page under **Skipped**, so you can
+check you are not missing anything.
+
+| Tag | Goes on |
+|---|---|
+| `#AirForceOne` | The two VC-25s, and any military 747-8 |
+| `#Military` | Anything the database lists as military, or with a US military address |
+| `#BizJet` | Gulfstream, Global, Challenger, Citation, Falcon, Learjet and so on, by type |
+| `#Seaplane` | Flying boats and floatplanes by type, and Caravans flown by seaplane operators |
+| `#Helicopter` | Anything that says it is one |
 
 ### The map: `[render]`
 
@@ -323,15 +404,12 @@ Try changes on real sightings without posting:
 docker compose run --rm bot compose --last 10
 ```
 
-SkyAware's feed has no registration, type or owner, so `${registration}`, `${type}`,
-`${owner}`, `${desc}` and the `military` condition stay empty with it. The map's card
-looks registration and type up separately.
-
 ### Outside `config.toml`: `.env`
 
 | Line | Meaning |
 |---|---|
 | `BOT_FLAGS=` | Post for real. Without this line the bot runs in dry-run |
+| `WEB_PORT=8100` | Port of the web page, 8095 otherwise |
 | `TZ=America/Chicago` | Time zone of the log. Post times use `timezone` in `[post]` |
 
 ## Where things are kept
@@ -343,6 +421,7 @@ looks registration and type up separately.
 | `data/abovetustin/sightings.jsonl` | Every sighting, one per line, posted or not |
 | `data/abovetustin/images/` | The maps, about 220 KB each |
 | `data/abovetustin/x_token.json` | The current X tokens |
+| `data/abovetustin/aircraft.sqlite` | The aircraft database. Safe to delete; it is downloaded again |
 | `data/abovetustin/map-cache/` | Map tiles and flags. Safe to delete |
 
 Images are never deleted for you. To clear those older than 90 days:
@@ -355,6 +434,15 @@ find data/abovetustin/images -name '*.jpg' -mtime +90 -delete
 
 **`cannot read http://...aircraft.json`**: open that address in a browser. If it does
 not load there either, the receiver is off or its address changed.
+
+**`receiver ... left out`**: that one stopped answering, and the bot is using the others.
+It says `is back` when it recovers. If one keeps coming and going, look at its Wi-Fi.
+
+**The web page does not open**: use `http://`, not `https://`. `docker compose ps` should
+show `8095->8095`. If `up` says the port is taken, set `WEB_PORT` in `.env`.
+
+**An aircraft was skipped, or posted, and should not have been**: the web page shows its
+callsign, type and owner. Adjust the rules, then `docker compose restart`.
 
 **`Permission denied: '/data/...'`**: Docker created `data/` as root. Run
 `sudo chown -R 1000:1000 data`, then `docker compose restart`.
@@ -421,6 +509,8 @@ route data allows.
 The classic map recreates the look of the web page in
 [dump1090-mutability](https://github.com/mutability/dump1090) by Oliver Jowett. Maps are
 © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, and flags
-come from [flagcdn.com](https://flagcdn.com).
+come from [flagcdn.com](https://flagcdn.com). Aircraft details are from
+[tar1090-db](https://github.com/wiedehopf/tar1090-db), built on the
+[Mictronics](https://www.mictronics.de/aircraft-database/) database.
 
 [MIT licensed](LICENSE).

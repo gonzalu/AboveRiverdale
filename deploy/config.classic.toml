@@ -11,7 +11,21 @@ latitude_deg = 33.7458                  # CHANGE: where your antenna is. This is
 longitude_deg = -117.8261               # CHANGE
 
 [source]
-url = "http://YOUR-PI/skyaware/data/aircraft.json"      # CHANGE: your PiAware's address
+# Your receivers. List as many as you like: what they hear is merged, and one
+# that stops answering is left out until it is back.
+urls = [
+    "http://YOUR-PI/skyaware/data/aircraft.json",       # CHANGE: your PiAware's address
+]
+
+[aircraft_db]
+# Type, owner, year and the military flag for every aircraft, which PiAware does
+# not send. Downloaded at startup when missing or older than refresh.
+refresh = "30 d"
+
+[web]
+# A page of what the bot has caught, at http://THIS-MACHINE:8095/. It has no
+# password, so keep it on your own network.
+port = 8095
 
 [tracker]
 # Post an aircraft that comes closer than this, or rises higher than this many
@@ -21,7 +35,6 @@ elevation_alarm_deg = 50
 
 [render]
 style = "classic"
-aircraft_db_url = "http://YOUR-PI/skyaware/db/"         # CHANGE: same address
 operator_contact = "https://github.com/YOU/AboveRiverdale"   # CHANGE: sent to the map server
 browser_channel = ""                    # the browser inside the Docker image
 width_px = 816
@@ -39,6 +52,78 @@ contact = "https://github.com/YOU/AboveRiverdale"       # CHANGE: sent with rout
 timezone = "America/New_York"
 template = "${flight}: ${dist_mi}mi away @ ${alt_ft}ft and ${el}° frm hrzn, heading ${heading} @ ${speed_mph}mi/h ${time}."
 hashtags = ["#AboveRiverdale", "#RaspberryPi", "#ADSB", "#dump1090"]
+
+[[post.rules]]
+# Leave out the everyday airliners. Everything else is posted: military, business
+# jets, seaplanes, helicopters, private aircraft, cargo and the rarer airlines.
+# These are the first three letters of the callsign; add or remove as you like.
+skip = true
+military = false
+airline = [
+    "AAL", "DAL", "UAL", "SWA", "JBU",      # American, Delta, United, Southwest, JetBlue
+    "NKS", "FFT", "ASA", "AAY", "MXY",      # Spirit, Frontier, Alaska, Allegiant, Breeze
+    "EDV", "RPA", "SKW", "ENY", "JIA",      # Endeavor, Republic, SkyWest, Envoy, PSA
+    "PDT", "GJS", "UCA", "ASH", "AWI",      # Piedmont, GoJet, CommuteAir, Mesa, Air Wisconsin
+    "ACA", "JZA", "ROU", "WJA", "POE",      # Air Canada, Jazz, Rouge, WestJet, Porter
+]
+
+[[post.rules]]
+# An airliner that never sent a callsign is still an airliner.
+skip = true
+military = false
+callsign_known = false
+type = [
+    "A19N", "A20N", "A21N", "A319", "A320", "A321", "A332", "A333", "A339", "A359", "A35K",
+    "B37M", "B38M", "B39M", "B737", "B738", "B739", "B752", "B753", "B763", "B764", "B772",
+    "B77W", "B788", "B789", "B78X", "BCS1", "BCS3", "CRJ2", "CRJ7", "CRJ9", "DH8D",
+    "E135", "E145", "E45X", "E170", "E75L", "E75S", "E190", "E195", "E290", "E295",
+]
+
+[[post.rules]]
+# The two VC-25s, and a military 747-8.
+tag = "#AirForceOne"
+desc_contains = ["VC-25"]
+
+[[post.rules]]
+tag = "#AirForceOne"
+type = ["B748"]
+military = true
+
+[[post.rules]]
+tag = "#Military"
+military = true
+
+[[post.rules]]
+tag = "#BizJet"
+military = false
+type = [
+    "GLF2", "GLF3", "GLF4", "GLF5", "GLF6", "GA5C", "GA6C", "GA7C", "GA8C", "G150", "G280",
+    "GALX", "ASTR", "WW24", "GLEX", "GL5T", "GL7T", "CL30", "CL35", "CL60",
+    "C25A", "C25B", "C25C", "C25M", "C500", "C501", "C510", "C525", "C550", "C551", "C55B",
+    "C560", "C56X", "C650", "C680", "C68A", "C700", "C750",
+    "FA10", "FA20", "FA50", "FA6X", "FA7X", "FA8X", "F2TH", "F900",
+    "LJ24", "LJ25", "LJ31", "LJ35", "LJ40", "LJ45", "LJ55", "LJ60", "LJ75",
+    "E35L", "E50P", "E545", "E550", "E55P", "H25A", "H25B", "H25C", "HA4T", "PRM1", "BE40",
+    "EA50", "HDJT", "PC24", "SF50",
+]
+
+[[post.rules]]
+tag = "#Seaplane"
+type = [
+    "A5", "CAT", "CL2P", "CL2T", "DH2T", "DH3T", "DHC2", "DHC3", "G21", "G44", "G73", "G73T",
+    "LA4", "LA25", "SEAW", "SREY", "U16",
+]
+
+[[post.rules]]
+# Caravans on floats have the same type code as the ones on wheels, so go by who flies them.
+tag = "#Seaplane"
+type = ["C208"]
+operator_contains = ["tailwind", "blade", "fly the whale", "shoreline", "seaplane", "float"]
+
+[[post.rules]]
+# Say what it is, after the rest.
+desc_known = true
+append = "${desc}."
 
 [[post.rules]]
 # When the route is known, say it.

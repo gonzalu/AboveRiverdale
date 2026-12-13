@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -189,3 +190,11 @@ def test_replay_recorded_fixture(path):
     for s in first:
         assert config.in_zone(s.closest)
         assert s.first_seen_at <= s.last_seen_at
+
+
+def test_a_callsign_heard_at_any_point_of_the_pass_is_kept():
+    named = replace(sample(distance_m=1500.0, poll=0), flight="EDV5463")
+    polls = [[named], [sample(distance_m=800.0, poll=1)], [], [], []]
+    (sighting,) = [s for done in run(Tracker(CONFIG), polls) for s in done]
+    assert sighting.closest.distance_m == 800.0
+    assert sighting.closest.flight == "EDV5463"

@@ -33,6 +33,13 @@ USER_AGENT = f"abovetustin/{__version__}"
 _DESIGNATOR = re.compile(r"^([A-Z]{3})\d")
 
 
+def airline_code(callsign: str | None) -> str | None:
+    """The designator an airline callsign starts with: ``UAL`` for ``UAL123``,
+    None for a registration or no callsign."""
+    m = _DESIGNATOR.match((callsign or "").strip().upper())
+    return m.group(1) if m else None
+
+
 @dataclass(frozen=True, slots=True)
 class AirlineConfig:
     url: str = DEFAULT_URL
@@ -53,10 +60,8 @@ class AirlineDirectory:
 
     def name(self, callsign: str | None) -> str | None:
         """The airline flying ``callsign``, if its designator is known."""
-        if callsign is None:
-            return None
-        m = _DESIGNATOR.match(callsign.strip().upper())
-        return self._names.get(m.group(1)) if m else None
+        code = airline_code(callsign)
+        return None if code is None else self._names.get(code)
 
     @classmethod
     def load(

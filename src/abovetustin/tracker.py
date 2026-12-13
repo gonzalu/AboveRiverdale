@@ -25,7 +25,7 @@ Differences from v1 ``tracker.py``, both deliberate:
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 from abovetustin.aircraft import Aircraft
@@ -86,9 +86,15 @@ class _Track:
     last_seen_at: datetime
     samples: int = 1
     misses: int = 0
+    #: The last callsign heard during the pass: it is sent less often than the
+    #: position, so the closest sample may not have it.
+    flight: str | None = None
 
     def sighting(self) -> Sighting:
-        return Sighting(self.closest, self.first_seen_at, self.last_seen_at, self.samples)
+        closest = self.closest
+        if closest.flight is None and self.flight is not None:
+            closest = replace(closest, flight=self.flight)
+        return Sighting(closest, self.first_seen_at, self.last_seen_at, self.samples)
 
 
 class Tracker:
@@ -103,11 +109,14 @@ class Tracker:
         for hex_code, sample in present.items():
             track = self._tracks.get(hex_code)
             if track is None:
-                self._tracks[hex_code] = _Track(sample, sample.observed_at, sample.observed_at)
+                self._tracks[hex_code] = _Track(
+                    sample, sample.observed_at, sample.observed_at, flight=sample.flight
+                )
                 continue
             track.misses = 0
             track.samples += 1
             track.last_seen_at = sample.observed_at
+            track.flight = sample.flight or track.flight
             if sample.distance_m < track.closest.distance_m:
                 track.closest = sample
 

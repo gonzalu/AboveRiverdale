@@ -16,6 +16,24 @@ url = "http://localhost/tar1090/data/aircraft.json"
 poll_interval = "1 s"
 timeout = "10 s"
 
+# To read several receivers as one, give urls in place of url. An aircraft is taken
+# from whichever has its freshest position, and a receiver that stops is left out
+# until it is back:
+#   [source]
+#   urls = ["http://roof/tar1090/data/aircraft.json", "http://attic/tar1090/data/aircraft.json"]
+
+# [aircraft_db]
+# Registration, type, long name, year, owner and the military and interesting flags
+# from the tar1090 project's database, for a receiver that does not send them
+# (dump1090-fa, or readsb without --db-file). What the receiver does send stands.
+# refresh = "30 d"
+
+# [web]
+# A read-only page of what was posted, what was skipped and how the receivers are.
+# It has no login: keep it on your own network.
+# host = "0.0.0.0"
+# port = 8095
+
 [tracker]
 # An aircraft is in the alarm zone when it is closer than distance_alarm or
 # higher above the horizon than elevation_alarm_deg. These are the values
@@ -211,6 +229,7 @@ hashtags = ["#ADSB", "#readsb"]
 # distance_min/max, speed_min/max, vertical_rate_min/max (strings with units),
 # elevation_min_deg/max_deg, heading_min_deg/max_deg (may wrap through north),
 # hours ("23:00-07:00", may cross midnight), weekdays (["sat", "sun"]),
+# airline (a list of callsign prefixes, ["UAL", "SWA"]), callsign_known,
 # anonymous, on_ground, military, interesting, desc_known, year_known,
 # route_known and destination_known (true/false; a flight in the air without a
 # flight plan has a route of "SBP-?", known where it left but not where it is

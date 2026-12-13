@@ -206,7 +206,7 @@ class ClassicRenderer:
         country = country_of(hex_code)
         card = card_html(
             selected.latest,
-            self.database.lookup(hex_code),
+            self._details(selected.latest),
             country,
             self._flag(country),
             geomath.distance_m(self.site, (selected.latest.lat_deg, selected.latest.lon_deg)),
@@ -220,6 +220,12 @@ class ClassicRenderer:
             f'{card}<div id="credit">{html.escape(self.classic.attribution)}</div>'
             "</div></body></html>"
         )
+
+    def _details(self, aircraft: Aircraft) -> AirframeDetails:
+        """What the card needs and the sample lacks; nothing is looked up when it has both."""
+        if aircraft.registration and aircraft.aircraft_type:
+            return AirframeDetails()
+        return self.database.lookup(aircraft.hex)
 
     def _frame(self, plane: _Plane, position: LatLonDeg) -> tuple[int, LatLonDeg]:
         """Zoom and centre for ``config.center``."""
