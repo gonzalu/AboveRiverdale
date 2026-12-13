@@ -6,14 +6,17 @@
 
 [@AboveRiverdale on X](https://x.com/AboveRiverdale)
 
-<img src="docs/sample.jpg" width="620" alt="A map of the New York area with range rings, coloured aircraft, one aircraft's trail and a white card of its details">
+<img src="docs/sample.jpg" width="620" alt="A map of the New York area with range rings and coloured aircraft. Air Force One's trail comes up the Hudson, loops around Teterboro and ends at MetLife Stadium. A white card shows its details">
+
+<sub>Air Force One over MetLife Stadium before the Army-Navy game, 12 December 2026.<br>
+The recorded flight, replayed through the bot. Flight data: <a href="https://www.adsb.lol/">adsb.lol</a>, <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a>.</sub>
 
 </div>
 
 It watches your own ADS-B receiver. When an aircraft comes close enough, it waits
 for the closest approach, draws a map and writes a post like this:
 
-> JBU1371 FLL-LGA: 0.6mi away @ 5625ft and 60.3° frm hrzn, heading W @ 272mi/h 09:24:14. #AboveRiverdale #RaspberryPi #ADSB #dump1090
+> Air Force One: 6.2mi away @ 1200ft and 2.1° frm hrzn, heading SE @ 320mi/h 13:43:56. Boeing 747-8. #AirForceOne #Military #MovingQuickly #AboveRiverdale #RaspberryPi #ADSB #dump1090
 
 This is [Kevin Brandon's AboveTustin](https://github.com/kevinabrandon/AboveTustin)
 with one big addition: the **classic map style**, which brings back the look this
