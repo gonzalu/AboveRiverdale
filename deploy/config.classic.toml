@@ -31,6 +31,8 @@ port = 8095
 # Post an aircraft that comes closer than this, or rises higher than this many
 # degrees above the horizon.
 distance_alarm = "1.2 mi"
+# Military aircraft, Air Force One among them, count from farther out.
+military_distance_alarm = "10 mi"
 elevation_alarm_deg = 50
 
 [render]
@@ -51,6 +53,8 @@ contact = "https://github.com/YOU/AboveRiverdale"       # CHANGE: sent with rout
 [post]
 timezone = "America/New_York"
 template = "${flight}: ${dist_mi}mi away @ ${alt_ft}ft and ${el}° frm hrzn, heading ${heading} @ ${speed_mph}mi/h ${time}."
+# Once posted, an aircraft is not posted again for this long, however often it circles back.
+repeat_after = "1 h"
 hashtags = ["#AboveRiverdale", "#RaspberryPi", "#ADSB", "#dump1090"]
 
 [[post.rules]]
@@ -80,14 +84,10 @@ type = [
 ]
 
 [[post.rules]]
-# The two VC-25s, and a military 747-8.
+# The presidential aircraft, by address: the two VC-25As, and the 747-8 that came from
+# Qatar (VC-25B Bridge, 25-3300).
 tag = "#AirForceOne"
-desc_contains = ["VC-25"]
-
-[[post.rules]]
-tag = "#AirForceOne"
-type = ["B748"]
-military = true
+icao = ["ADFDF8", "ADFDF9", "AF83F3"]
 
 [[post.rules]]
 tag = "#Military"

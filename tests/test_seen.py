@@ -80,3 +80,35 @@ def test_as_a_sink_it_counts_only_what_went_to_the_posters():
     assert counter.seen("a1b2c3") == 2
     counter.post(Post(SIGHTING))
     assert counter.seen("a1b2c3") == 3
+
+
+def later(minutes, sighting=SIGHTING):
+    at = T0 + timedelta(minutes=minutes)
+    return replace(sighting, closest=replace(sighting.closest, observed_at=at))
+
+
+def test_an_aircraft_is_not_posted_again_too_soon():
+    counter = SeenCounter()
+    hour_s = 3600.0
+    assert not counter.too_soon(SIGHTING, hour_s)
+    counter.post(Post(SIGHTING))
+    assert counter.too_soon(later(20), hour_s)
+    assert not counter.too_soon(later(20), 0.0)  # no limit
+    assert not counter.too_soon(later(20, OTHER), hour_s)
+    # A skipped pass does not push the next post back, however long it circles.
+    counter.post(Post(later(59), skipped_by="post.repeat_after"))
+    assert not counter.too_soon(later(60), hour_s)
+
+
+def test_the_limit_survives_a_restart(tmp_path):
+    path = tmp_path / "s.jsonl"
+    jsonl.JsonlLog(path).post(Post(SIGHTING))
+    counter = SeenCounter.load(path, NOTHING_SKIPPED)
+    assert counter.too_soon(later(30), 3600.0)
+    assert not counter.too_soon(later(61), 3600.0)
+
+
+def test_anonymous_addresses_are_never_too_soon():
+    counter = SeenCounter()
+    counter.post(Post(ANON))
+    assert not counter.too_soon(later(1, ANON), 3600.0)

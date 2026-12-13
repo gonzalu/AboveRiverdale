@@ -40,11 +40,20 @@ class TrackerConfig:
     wait_updates: int = 4
     #: Samples whose position is older than this are treated as absent.
     max_position_age_s: float = 30.0
+    #: A distance of their own for military aircraft in the air; None for the same as the rest.
+    military_distance_alarm_m: float | None = None
 
     def in_zone(self, aircraft: Aircraft) -> bool:
         if aircraft.seen_pos_s > self.max_position_age_s:
             return False
         if aircraft.distance_m < self.distance_alarm_m:
+            return True
+        if (
+            self.military_distance_alarm_m is not None
+            and aircraft.military
+            and not aircraft.on_ground  # else one parked at an airport would stay in the zone
+            and aircraft.distance_m < self.military_distance_alarm_m
+        ):
             return True
         return (
             aircraft.elevation_deg is not None and aircraft.elevation_deg > self.elevation_alarm_deg

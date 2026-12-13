@@ -13,11 +13,13 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Mapping
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from abovetustin.post import Post
 from abovetustin.post.jsonl import from_record, records
 from abovetustin.post.template import PostConfig, skipped_by
+from abovetustin.tracker import Sighting
 
 
 class SeenCounter:
@@ -26,11 +28,13 @@ class SeenCounter:
 
     def __init__(self, counts: Mapping[str, int] | None = None) -> None:
         self.counts: Counter[str] = Counter(counts or {})
+        #: When each aircraft was last posted.
+        self.posted_at: dict[str, datetime] = {}
 
     @classmethod
     def load(cls, path: Path, config: PostConfig) -> SeenCounter:
         """Counts from the log at ``path``; empty when there is no log yet."""
-        counts: Counter[str] = Counter()
+        seen = cls()
         if path.exists():
             for rec in records(path):
                 hex_code = str(rec["closest"]["hex"])
@@ -40,8 +44,21 @@ class SeenCounter:
                 if posted is None:
                     posted = skipped_by(from_record(rec), config) is None
                 if posted:
-                    counts[hex_code.lower()] += 1
-        return cls(counts)
+                    seen._count(
+                        hex_code.lower(), datetime.fromisoformat(rec["closest"]["observed_at"])
+                    )
+        return seen
+
+    def _count(self, hex_code: str, when: datetime) -> None:
+        self.counts[hex_code] += 1
+        self.posted_at[hex_code] = when
+
+    def too_soon(self, sighting: Sighting, repeat_after_s: float) -> bool:
+        """Whether this aircraft was posted less than ``repeat_after_s`` ago. Never
+        for an anonymous address, which may be another aircraft each time."""
+        a = sighting.closest
+        last = None if a.is_anonymous else self.posted_at.get(a.hex.lower())
+        return last is not None and a.observed_at - last < timedelta(seconds=repeat_after_s)
 
     def seen(self, hex_code: str) -> int | None:
         """How many posted sightings this aircraft will have once the one in
@@ -54,7 +71,7 @@ class SeenCounter:
         """Count the sighting once it has gone to the posters."""
         a = post.sighting.closest
         if post.skipped_by is None and not a.is_anonymous:
-            self.counts[a.hex.lower()] += 1
+            self._count(a.hex.lower(), a.observed_at)
 
     @property
     def aircraft(self) -> int:

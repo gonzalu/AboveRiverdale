@@ -40,6 +40,9 @@ timeout = "10 s"
 # that ran in Tustin; a quieter sky may want a wider zone.
 distance_alarm = "1.2 mi"
 elevation_alarm_deg = 50
+# A distance of their own for military aircraft in the air. Needs the aircraft
+# database, the receiver's or [aircraft_db]. Default: the same as the rest.
+# military_distance_alarm = "10 mi"
 # Consecutive polls out of the zone before the sighting is posted.
 wait_updates = 4
 # A position older than this counts as the aircraft being gone.
@@ -220,6 +223,9 @@ hashtags = ["#ADSB", "#readsb"]
 # operator_contact in [render], whether or not the map's own panel shows a
 # photo (photo_source).
 # photo = "after"
+# Post an aircraft at most once in this time, however often it comes back. The
+# passes in between are logged and skipped. Default: no limit.
+# repeat_after = "1 h"
 # Clock for ${time}, ${date} and the hours/weekdays rules. Default: system local.
 # timezone = "America/Los_Angeles"
 
@@ -230,6 +236,7 @@ hashtags = ["#ADSB", "#readsb"]
 # elevation_min_deg/max_deg, heading_min_deg/max_deg (may wrap through north),
 # hours ("23:00-07:00", may cross midnight), weekdays (["sat", "sun"]),
 # airline (a list of callsign prefixes, ["UAL", "SWA"]), callsign_known,
+# icao (a list of aircraft addresses, ["ADFDF8"]),
 # anonymous, on_ground, military, interesting, desc_known, year_known,
 # route_known and destination_known (true/false; a flight in the air without a
 # flight plan has a route of "SBP-?", known where it left but not where it is

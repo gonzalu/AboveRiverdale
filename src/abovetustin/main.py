@@ -333,7 +333,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     enrich_posted = _enrich_paid(routes) if defer_paid else None
 
     def skip(sighting: Sighting) -> str | None:
-        return skipped_by(sighting, cfg.post)
+        reason = skipped_by(sighting, cfg.post)
+        if reason is None and seen.too_soon(sighting, cfg.post.repeat_after_s):
+            return "post.repeat_after"
+        return reason
 
     photos = None if cfg.photos is None else PhotoLookup(cfg.photos)
     find_photo = None if photos is None or cfg.post.photo == "none" else _find_photo(photos)

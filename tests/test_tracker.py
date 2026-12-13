@@ -198,3 +198,15 @@ def test_a_callsign_heard_at_any_point_of_the_pass_is_kept():
     (sighting,) = [s for done in run(Tracker(CONFIG), polls) for s in done]
     assert sighting.closest.distance_m == 800.0
     assert sighting.closest.flight == "EDV5463"
+
+
+def test_military_aircraft_have_a_zone_of_their_own():
+    wide = replace(CONFIG, military_distance_alarm_m=16000.0)
+    civil = sample(distance_m=12000.0)
+    military = replace(civil, db_flags=1)
+    assert wide.in_zone(military)
+    assert not wide.in_zone(civil)
+    assert not CONFIG.in_zone(military)
+    assert not wide.in_zone(replace(military, distance_m=16000.0))
+    assert not wide.in_zone(replace(military, on_ground=True))
+    assert not wide.in_zone(replace(military, seen_pos_s=31.0))

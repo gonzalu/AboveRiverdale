@@ -843,7 +843,8 @@ def test_starter_config_skips_airliners_and_posts_the_rest():
     for flight in ("UAL123", "RPA4534", "EDV5012", "SWA9"):
         assert starter(flight=flight, t="B738")[0] is not None
     for entry, tag in (
-        ({"flight": "AF1", "t": "B742", "desc": "Boeing VC-25A", "dbFlags": 1}, "#AirForceOne"),
+        ({"hex": "adfdf8", "t": "B742", "dbFlags": 1}, "#AirForceOne"),
+        ({"hex": "af83f3", "t": "B748", "dbFlags": 1}, "#AirForceOne"),
         ({"flight": "RCH123", "t": "C17", "dbFlags": 1}, "#Military"),
         ({"flight": "EJA123", "t": "C68A"}, "#BizJet"),
         ({"flight": "N123", "t": "DHC2"}, "#Seaplane"),
@@ -856,3 +857,25 @@ def test_starter_config_skips_airliners_and_posts_the_rest():
     assert starter(t="SR22")[0] is None
     assert starter(flight="N5372S", t="SR22")[0] is None
     assert "#Seaplane" not in starter(flight="N208", t="C208")[1]
+
+
+def test_repeat_after():
+    assert config.parse(MINIMAL).post.repeat_after_s == 0
+    assert config.parse(MINIMAL + '[post]\nrepeat_after = "1 h"\n').post.repeat_after_s == 3600
+
+
+def test_a_royal_747_is_not_air_force_one():
+    skip, tags = starter(hex="06a0a2", t="B748", dbFlags=1)
+    assert skip is None and "#AirForceOne" not in tags and "#Military" in tags
+
+
+def test_icao_must_be_an_address():
+    with pytest.raises(config.ConfigError, match="icao"):
+        config.parse(MINIMAL + '[[post.rules]]\ntag = "#AF1"\nicao = ["25-3300"]\n')
+
+
+def test_the_starter_config_looks_farther_for_military_aircraft():
+    text = (Path(__file__).parents[1] / "deploy" / "config.classic.toml").read_text("utf-8")
+    tracker = config.parse(text).tracker
+    assert tracker.military_distance_alarm_m > tracker.distance_alarm_m
+    assert config.parse(MINIMAL).tracker.military_distance_alarm_m is None

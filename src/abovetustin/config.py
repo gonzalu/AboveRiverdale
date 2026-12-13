@@ -10,6 +10,7 @@ See ``config.example.toml`` at the repository root for every key.
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from dataclasses import dataclass, replace
 from datetime import time
@@ -114,6 +115,7 @@ _RULE_LISTS = {
     "operator_contains": "operator_contains",
     "route_source": "route_sources",
     "airline": "airline_codes",
+    "icao": "addresses",
 }
 _RULE_YEARS = ("year_min", "year_max")
 _RULE_COUNTS = ("seen_min", "seen_max")
@@ -253,6 +255,7 @@ def parse(text: str) -> Config:
         tz=post.timezone("timezone"),
         links=_links(post),
         photo=photo_placement,
+        repeat_after_s=post.quantity("repeat_after", "s", "0 s"),
     )
     bluesky_post, bluesky_only = _network_post(bluesky, post_config)
     threads_post, threads_only = _network_post(threads, post_config)
@@ -270,6 +273,11 @@ def parse(text: str) -> Config:
             elevation_alarm_deg=tracker.number("elevation_alarm_deg"),
             wait_updates=tracker.integer("wait_updates", 4),
             max_position_age_s=tracker.quantity("max_position_age", "s", "30 s"),
+            military_distance_alarm_m=(
+                tracker.quantity("military_distance_alarm", "m")
+                if "military_distance_alarm" in tracker.table
+                else None
+            ),
         ),
         log_path=Path(log.string("path", str(data_dir() / "sightings.jsonl"))).expanduser(),
         render=(
@@ -590,6 +598,14 @@ def _rule(post: _Section, index: int, raw: Any, name: str | None = None) -> Rule
                         'callsign prefix like "UAL"'
                     )
                 fields[field] = frozenset(v.upper() for v in values)
+            elif key == "icao":
+                bad = [v for v in values if not re.fullmatch("[0-9A-Fa-f]{6}", v)]
+                if bad:
+                    raise ConfigError(
+                        f"[{section.name}] icao: {', '.join(bad)} is not an aircraft address, "
+                        'six hex digits like "ADFDF8"'
+                    )
+                fields[field] = frozenset(v.lower() for v in values)
             elif key == "route_source":
                 bad = sorted(set(values) - set(KNOWN_SOURCES))
                 if bad:

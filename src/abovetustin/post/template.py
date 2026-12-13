@@ -172,6 +172,8 @@ class Rule:
     operator_contains: tuple[str, ...] = ()
     #: Callsign prefixes of airlines (``UAL``), upper case; one must match.
     airline_codes: frozenset[str] = frozenset()
+    #: 24-bit addresses of particular aircraft, lower case; one must match.
+    addresses: frozenset[str] = frozenset()
     year_min: int | None = None
     year_max: int | None = None
     #: Whether the callsign's route was found.
@@ -218,6 +220,7 @@ class Rule:
             _contains_any(
                 " | ".join(filter(None, (sighting.operator, a.owner))), self.operator_contains
             ),
+            not self.addresses or a.hex in self.addresses,
             not self.airline_codes or airline_code(a.flight) in self.airline_codes,
             _within(a.year, self.year_min, self.year_max),
             self.route_known is None or (sighting.route is not None) == self.route_known,
@@ -246,6 +249,8 @@ class PostConfig:
     #: One of PHOTO_PLACEMENTS: whether the aircraft photo is an image of the
     #: post and on which side of the map.
     photo: str = "none"
+    #: An aircraft posted less than this long ago is not posted again; 0 for no limit.
+    repeat_after_s: float = 0.0
 
 
 def variables(sighting: Sighting, tz: tzinfo | None = None) -> dict[str, str]:

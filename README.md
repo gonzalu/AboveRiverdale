@@ -312,6 +312,7 @@ condition work. A copy older than `refresh` is replaced when the bot starts.
 | Setting | Starter value | Meaning |
 |---|---|---|
 | `distance_alarm` | `"1.2 mi"` | Post aircraft that come closer than this |
+| `military_distance_alarm` | `"10 mi"` | The same for military aircraft in the air, Air Force One included. Leave it out to treat them like the rest |
 | `elevation_alarm_deg` | `50` | ...or that rise higher than this many degrees above the horizon |
 | `wait_updates` | `4` | Seconds out of the zone before it posts |
 
@@ -339,12 +340,16 @@ military = false
 category = ["light", "helicopter"]
 ```
 
+**The same aircraft again.** `repeat_after = "1 h"` under `[post]` posts each aircraft at
+most once an hour, so a helicopter going round in circles is one post and not ten. It
+counts from the last post, and a restart does not reset it. Use `"0 s"` for no limit.
+
 What is skipped is still logged, and shown on the web page under **Skipped**, so you can
 check you are not missing anything.
 
 | Tag | Goes on |
 |---|---|
-| `#AirForceOne` | The two VC-25s, and any military 747-8 |
+| `#AirForceOne` | The two VC-25As and the 747-8 that came from Qatar, by their addresses. `icao = ["..."]` in a rule picks out any aircraft this way |
 | `#Military` | Anything the database lists as military, or with a US military address |
 | `#BizJet` | Gulfstream, Global, Challenger, Citation, Falcon, Learjet and so on, by type |
 | `#Seaplane` | Flying boats and floatplanes by type, and Caravans flown by seaplane operators |
