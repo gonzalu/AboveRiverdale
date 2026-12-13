@@ -88,6 +88,7 @@ type = [
 # Qatar (VC-25B Bridge, 25-3300).
 tag = "#AirForceOne"
 icao = ["ADFDF8", "ADFDF9", "AF83F3"]
+template = "Air Force One: ${dist_mi}mi away @ ${alt_ft}ft and ${el}° frm hrzn, heading ${heading} @ ${speed_mph}mi/h ${time}."
 
 [[post.rules]]
 tag = "#Military"
