@@ -879,3 +879,8 @@ def test_the_starter_config_looks_farther_for_military_aircraft():
     tracker = config.parse(text).tracker
     assert tracker.military_distance_alarm_m > tracker.distance_alarm_m
     assert config.parse(MINIMAL).tracker.military_distance_alarm_m is None
+
+
+def test_the_starter_config_skips_temporary_addresses():
+    assert starter(hex="~d10072")[0] is not None
+    assert starter(hex="a55054", flight="N441WM", t="E55P")[0] is None

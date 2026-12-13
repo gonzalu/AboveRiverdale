@@ -344,6 +344,10 @@ category = ["light", "helicopter"]
 most once an hour, so a helicopter going round in circles is one post and not ten. It
 counts from the last post, and a restart does not reset it. Use `"0 s"` for no limit.
 
+**Nameless signals.** Ground stations rebroadcast some aircraft under a temporary ID such as
+`~D10072`, with no name or type. The rule with `anonymous = true` leaves them out, as they are
+mostly aircraft the bot has already seen.
+
 What is skipped is still logged, and shown on the web page under **Skipped**, so you can
 check you are not missing anything.
 

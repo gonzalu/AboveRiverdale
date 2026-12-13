@@ -84,6 +84,12 @@ type = [
 ]
 
 [[post.rules]]
+# Signals under a temporary ID (~D10072), mostly an aircraft already seen, rebroadcast by a
+# ground station. They have no name or type.
+skip = true
+anonymous = true
+
+[[post.rules]]
 # The presidential aircraft, by address: the two VC-25As, and the 747-8 that came from
 # Qatar (VC-25B Bridge, 25-3300).
 tag = "#AirForceOne"
