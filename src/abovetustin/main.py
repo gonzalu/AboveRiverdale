@@ -28,6 +28,7 @@ from abovetustin.post.threads import ThreadsPoster
 from abovetustin.post.webhook import WebhookPoster, render_url
 from abovetustin.post.x import XPoster
 from abovetustin.render import MapImage
+from abovetustin.render.classic import ClassicRenderer
 from abovetustin.render.tar1090 import RenderError, Tar1090Renderer, browser_problem
 from abovetustin.source import readsb
 from abovetustin.source.aeroapi import AeroApi
@@ -325,6 +326,26 @@ def main(argv: Sequence[str] | None = None) -> int:
                 enrich=enrich,
                 skip=skip,
                 enrich_posted=enrich_posted,
+                photo=find_photo,
+                record=record,
+            )
+        elif cfg.classic is not None:
+            drawn = ClassicRenderer(cfg.render, cfg.classic, cfg.receiver)
+
+            def fetch_and_observe() -> readsb.Snapshot:
+                snapshot = fetch()
+                drawn.observe(snapshot.aircraft, snapshot.observed_at)
+                return snapshot
+
+            poll_loop(
+                fetch_and_observe,
+                tracker,
+                sinks,
+                cfg.source.poll_interval_s,
+                enrich=enrich,
+                skip=skip,
+                enrich_posted=enrich_posted,
+                render=lambda s: _render_or_none(drawn, s, photos),
                 photo=find_photo,
                 record=record,
             )
@@ -705,7 +726,9 @@ def _find_photo(photos: PhotoLookup) -> FindPhoto:
 
 
 def _render_or_none(
-    renderer: Tar1090Renderer, sighting: Sighting, photos: PhotoLookup | None = None
+    renderer: Tar1090Renderer | ClassicRenderer,
+    sighting: Sighting,
+    photos: PhotoLookup | None = None,
 ) -> MapImage | None:
     closest = sighting.closest
     photo = None if photos is None else photos.lookup(closest.hex)

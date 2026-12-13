@@ -34,6 +34,11 @@ from abovetustin.post.template import (
 from abovetustin.post.threads import IMAGE_SOURCES, ThreadsConfig
 from abovetustin.post.webhook import METHODS, URL_ONLY_VARIABLES, WebhookConfig
 from abovetustin.post.x import XConfig
+from abovetustin.render.classic import (
+    DEFAULT_ATTRIBUTION,
+    DEFAULT_TILE_URL,
+    ClassicConfig,
+)
 from abovetustin.render.tar1090 import CENTER_MODES, PHOTO_SOURCES, RenderConfig
 from abovetustin.source.aeroapi import DEFAULT_URL as DEFAULT_AEROAPI_URL
 from abovetustin.source.aeroapi import AeroApiConfig
@@ -139,6 +144,8 @@ class Config:
     log_path: Path
     #: None when map images are disabled.
     render: RenderConfig | None
+    #: Set when [render] style is "classic": drawn by the bot, without tar1090.
+    classic: ClassicConfig | None
     #: Where rendered images are kept.
     image_dir: Path
     #: None when route lookup is disabled.
@@ -274,6 +281,19 @@ def parse(text: str) -> Config:
                 toggles={k: bool(v) for k, v in render.scalars("toggles", bool).items()},
             )
             if render.boolean("enabled", True)
+            else None
+        ),
+        classic=(
+            ClassicConfig(
+                cache_dir=Path(
+                    render.string("cache_dir", str(data_dir() / "map-cache"))
+                ).expanduser(),
+                tile_url=render.string("tile_url", DEFAULT_TILE_URL),
+                attribution=render.string("attribution", DEFAULT_ATTRIBUTION),
+                aircraft_db_url=render.string("aircraft_db_url", ""),
+            )
+            if render.boolean("enabled", True)
+            and render.choice("style", ("tar1090", "classic"), "tar1090") == "classic"
             else None
         ),
         image_dir=Path(render.string("image_dir", str(data_dir() / "images"))).expanduser(),

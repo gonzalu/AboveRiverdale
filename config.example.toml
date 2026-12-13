@@ -37,6 +37,20 @@ path = "~/.local/share/abovetustin/sightings.jsonl"
 [render]
 # Map image of the track, screenshotted from tar1090 in a headless browser.
 enabled = true
+# "tar1090" (default) screenshots tar1090. "classic" draws the map itself, in
+# the style of dump1090's old web page that v1 posted: OpenStreetMap, black
+# range rings, aircraft coloured by altitude and a white details card. It needs
+# only aircraft.json, so it works with SkyAware and no tar1090. The settings
+# below that mention tar1090 do not apply to it, nor do info_panel and photos.
+# Its dot and rings are always drawn, on the grid point (see grid_deg), or on
+# the receiver itself when show_receiver = true.
+# style = "classic"
+# For the classic style: registrations and types from SkyAware's database, and
+# the map tiles, which are kept in cache_dir for a month.
+# aircraft_db_url = "http://localhost/skyaware/db/"
+# tile_url = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+# attribution = "© OpenStreetMap contributors"
+# cache_dir = "~/.local/share/abovetustin/map-cache"
 url = "http://localhost/tar1090/"
 zoom = 11
 width_px = 1280
