@@ -1,0 +1,28 @@
+# AboveRiverdale as a Docker service. README.md has the full instructions.
+#
+#   ./config/config.toml   your settings, copied from deploy/config.classic.toml
+#   ./data/                the sightings log, the images and the X tokens
+#   ./.env                 optional; "BOT_FLAGS=" in it turns posting on
+#
+# Without that line the bot runs with --dry-run: it logs and draws, and posts nothing.
+
+services:
+  bot:
+    build: .
+    image: aboveriverdale:local
+    container_name: aboveriverdale
+    command: run ${BOT_FLAGS---dry-run}
+    restart: unless-stopped
+    init: true
+    # Headless chromium wants more than Docker's 64 MB default of shared memory.
+    shm_size: 1gb
+    environment:
+      TZ: ${TZ:-America/New_York}
+    volumes:
+      - ./config:/config:ro
+      - ./data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

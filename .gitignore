@@ -11,6 +11,9 @@ dist/
 # and credentials, lives outside the repo; these are belt and braces.
 config.toml
 config.ini
+/config/
+/data/
+.env
 logs/
 keys/
 *.log

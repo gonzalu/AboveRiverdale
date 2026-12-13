@@ -1,185 +1,426 @@
-# AboveTustin
+<div align="center">
 
-AboveTustin watches a local ADS-B receiver and, whenever an aircraft passes close
-overhead, posts a short note and a map of its track.
+# ✈️ AboveRiverdale
 
-It started in 2016 as a Raspberry Pi in a Tustin, California window, under the
-approach into Orange County Airport (SNA), tweeting as
-[@AboveTustin](https://twitter.com/abovetustin). It posted tens of thousands of
-times until moving day, when the Pi was one of the last things unplugged. The new
-house isn't under an approach, so it sat in a box while the services it used were
-retired. In 2026 it was rebuilt from the ground up and posts to Bluesky, to Threads
-and, for the sightings worth paying X's per-post price for, to X.
+**An ADS-B bot that posts a map whenever an aircraft passes over Riverdale, NY.**
 
-## Quick start
+[@AboveRiverdale on X](https://x.com/AboveRiverdale)
 
-You need four things:
+<img src="docs/sample.jpg" width="620" alt="A map of the New York area with range rings, coloured aircraft, one aircraft's trail and a white card of its details">
 
-* **readsb and tar1090** serving `aircraft.json` somewhere you can reach over HTTP
-  (wiedehopf's install scripts set both up on a Pi or any Linux box)
-* **Google Chrome**, or run `uv run playwright install chromium` once and set
-  `browser_channel = ""` in the config
-* **[uv](https://docs.astral.sh/uv/)**, which fetches Python 3.12 and the
-  dependencies itself on the first run
-* **A Bluesky account** with an app password (and, if you like, a Threads
-  account with an API token or an X developer app with its tokens;
-  `config.example.toml` says how to get them)
+</div>
 
-```sh
-git clone https://github.com/kevinabrandon/AboveTustin && cd AboveTustin
-mkdir -p ~/.config/abovetustin
-cp config.example.toml ~/.config/abovetustin/config.toml   # set the receiver position, tar1090 URL and Bluesky login
-uv run abovetustin check              # config, receiver and login
-uv run abovetustin run --dry-run      # log and render sightings, post nothing
-uv run abovetustin run                # post them
+It watches your own ADS-B receiver. When an aircraft comes close enough, it waits
+for the closest approach, draws a map and writes a post like this:
+
+> JBU1371 FLL-LGA: 0.6mi away @ 5625ft and 60.3° frm hrzn, heading W @ 272mi/h 09:24:14. #AboveRiverdale #RaspberryPi #ADSB #dump1090
+
+This is [Kevin Brandon's AboveTustin](https://github.com/kevinabrandon/AboveTustin)
+with one big addition: the **classic map style**, which brings back the look this
+bot posted in 2018. It needs only the `aircraft.json` that PiAware already serves,
+so there is **no tar1090 to install**.
+
+---
+
+- [What you need](#what-you-need)
+- [Install](#install)
+- [Everyday commands](#everyday-commands)
+- [Updating](#updating)
+- [Posting to X](#posting-to-x)
+- [Settings](#settings)
+- [Where things are kept](#where-things-are-kept)
+- [Troubleshooting](#troubleshooting)
+- [Uninstalling](#uninstalling)
+- [Running it without Docker](#running-it-without-docker)
+- [Development](#development)
+- [Credits and license](#credits-and-license)
+
+---
+
+## What you need
+
+- **A working ADS-B receiver** on your network running PiAware / dump1090-fa.
+  Check that this address shows a page of data in your browser:
+  `http://YOUR-PI/skyaware/data/aircraft.json`
+- **A Linux machine that stays on**, with [Docker](https://docs.docker.com/engine/install/)
+  and its Compose plugin. The bot can run on a different machine from the receiver.
+- About 2 GB of disk for the image, and an internet connection for map tiles.
+
+Check Docker first. Both commands should print something other than an error:
+
+```bash
+docker compose version
+docker ps
 ```
 
-`deploy/README.md` covers running it as a systemd service that starts at boot and
-restarts on failure, and as a Docker container from
-`ghcr.io/kevinabrandon/abovetustin`, with a compose file for sitting next to an
-ultrafeeder-style stack. `abovetustin compose` shows what recent sightings would
-post as, for tuning the template and rules.
+If `docker ps` says *permission denied*, add yourself to the `docker` group with
+`sudo usermod -aG docker $USER`, then log out and back in.
 
-## How it works
+## Install
 
-The receiver (readsb) decodes the position reports that aircraft broadcast and
-publishes them as JSON once a second. The bot polls that feed and applies one
-rule, unchanged since 2016:
+### 1. Get the code
 
-* An aircraft is **in the alarm zone** when it is closer than a configured
-  distance *or* higher above the horizon than a configured elevation angle.
-* While it is in the zone, remember its state at the **closest approach**.
-* Once it has been out of the zone for a few consecutive polls, **post** the
-  closest-approach sighting: callsign, distance, altitude, elevation, heading,
-  speed, time, and a map image of the track.
-
-A post looks like this:
-
-```
-#SKW4530 LAX-SNA : 0.2 mi away @ 1600 ft and 59.7° frm hrzn, heading SW @ 132.3mi/h 20:02:31. #ProbablyLanding
+```bash
+cd ~
+git clone https://github.com/gonzalu/AboveRiverdale.git
+cd AboveRiverdale
 ```
 
-Under the text, a line of links can take the reader to the flight on adsb.fi
-(tar1090's globe with the day's trace, free), adsb.lol, airplanes.live,
-FlightAware or Flightradar24, whichever the config lists.
+Every command from here on is run in this folder.
 
-The bot also remembers how often it has posted each aircraft, counted from its
-own log, so a template or a rule can say when one is back (`${seen}`,
-`seen_min`): a first sighting, a regular, a frequent flyer.
+### 2. Create your settings
 
-The text comes from a template, and rules in the config add hashtags, swap in a
-different template or skip the post altogether, by altitude, distance, speed,
-heading, time of day, aircraft type, operator, age, military flag or whether the
-route is known. Every sighting, posted or not, is appended to a JSON Lines log
-under an id of its own, with a manifest of where it went: the URL of each post it
-became and each webhook that was called. The Bluesky account can carry that
-manifest too, as a public record per sighting that a web page can read without a
-key, to link a Bluesky post to its Threads and X twins.
+```bash
+mkdir -p config data
+cp deploy/config.classic.toml config/config.toml
+chmod 600 config/config.toml
+nano config/config.toml
+```
 
-Each sighting is filled in from beyond the receiver:
+Change the lines marked `CHANGE`:
 
-* **Route**, where the flight came from and where it is going, from a
-  configurable chain of sources: [adsb.im's route API](https://adsb.im), the one
-  tar1090 uses, [Virtual Radar Server's standing data](https://github.com/vradarserver/standing-data)
-  via adsb.lol, and FlightAware's AeroAPI for what they miss, asked only for
-  sightings that will be posted when the skip rules do not need the route. See
-  [Route data and its licences](#route-data-and-its-licences) for what each
-  source allows.
-* **Aircraft type, operator, owner and year**, from readsb's aircraft database.
-* **A photo** of the airframe from [planespotters.net](https://www.planespotters.net),
-  with the photographer's credit: drawn on the map image, or posted as a second
-  image after the map (or before it) with the credit on the links line, or both.
+| Setting | What to put |
+|---|---|
+| `latitude_deg`, `longitude_deg` | Where your antenna is |
+| `url` under `[source]` | Your Pi's address in place of `YOUR-PI` |
+| `aircraft_db_url` | The same address |
+| `operator_contact`, `contact` | Your fork's web address. Map and route servers ask who is calling |
 
-The map image comes from [tar1090](https://github.com/wiedehopf/tar1090) through a
-headless browser, so it looks like the map you already watch. It can be framed on a
-fixed point near the receiver (the default, so posts don't all point at one spot),
-on the receiver itself, on the aircraft at its closest approach, or fitted to the
-whole track, with an optional receiver marker and distance rings. See
-`config.example.toml`.
+Make `config` and `data` yourself, as above. If Docker has to create them, they
+belong to root and the bot cannot write to them.
 
-Each account can have a template, hashtags and rules of its own in place of the
-shared ones, and can be limited to sightings with certain tags.
+Git ignores `config/`, `data/` and `.env`, so your location and keys stay out of it.
 
-Besides Bluesky, Threads and X, a sighting can be sent to any HTTP endpoint through
-**webhooks**, each with its own template and rules, for a display or a database
-of your own.
+### 3. Build it
 
-## History
+```bash
+docker compose build
+```
 
-v1 (2016 to 2020) was a handful of Python 3.4 scripts on a Raspberry Pi 2:
-dump1090-mutability for the receiver, PhantomJS screenshots of its web map,
-Twitter's v1.1 API, FlightAware's FlightXML3 for routes. By the time the Pi came
-out of its box, every one of those had been retired. The last working v1 code is preserved at tag
-[`v1.0.0`](https://github.com/kevinabrandon/AboveTustin/tree/v1.0.0).
+The first build takes a few minutes, because it downloads a browser to draw the maps with.
 
-v2 (2026) keeps the alarm-zone rule and the post template variables, and
-replaces everything underneath: [readsb](https://github.com/wiedehopf/readsb) and
-tar1090, Playwright, Bluesky, the route chain above, TOML configuration with the
-receiver position and credentials outside the repo, SI units internally
-(converted at the edges by [pint](https://pint.readthedocs.io/)), and a Python
-3.12 package with tests and CI.
+### 4. Check it
 
-## Route data and its licences
+```bash
+docker compose run --rm bot check
+```
 
-The route is the one thing the receiver cannot hear, so it comes from
-other people's data, and each source has terms on what may be kept and
-published. The sightings log is permanent and the posts are public, so a
-source only qualifies if its terms allow both. Checked 2026-12-08:
+You want to see your receiver with a number of aircraft, `chromium launches`, and
+`config ok`. `accounts: none configured` is right at this stage.
 
-**FlightAware AeroAPI (Personal tier): allowed.** The
-[Personal License Agreement](https://www.flightaware.com/commercial/aeroapi/AeroAPI_Personal_License_Jul2026_v2.pdf)
-grants "personal, home, recreational, or academic" use and the creation of
-Derivative Works, "new data points derived from AeroAPI Data". Raw responses
-may not be stored "for a period longer than thirty (30) days", but "Derivative
-Works may be stored in perpetuity", and FlightAware's
-[tier table](https://www.flightaware.com/commercial/aeroapi/) describes the
-Personal tier as "storage and distribution of derivative works for personal
-or academic purposes only". The
-bot stores nothing raw: `source/aeroapi.py` parses the response into a
-`Route`, keeps that in memory for six hours and drops the JSON. The log record
-and the post text are derivative works and are kept. No attribution is
-required outside academic publication; the optional `#AeroAPI` template does
-it anyway. One limit to respect: AeroAPI data may not be used "in conjunction
-with or as a backfill to data sourced from any other real-time or
-near-real-time flight data provider" without written permission. The route
-API and the standing data are static route tables and the receiver is our
-own, so the current chain is fine, but AeroAPI must not be combined with
-Flightradar24, ADS-B Exchange, OpenSky or the like.
+### 5. Start it
 
-**Flightradar24 API: not allowed, so it will not be implemented.** The
-[Storage Rules](https://fr24api.flightradar24.com/docs/storage-rules) say
-"all data accumulated from the FR24 API should not be stored for more than
-30 days from the date it was first received. After this period, all stored
-data must be permanently deleted." Asked on 2026-12-08 whether a permanent
-one-line-per-aircraft log and permanent public posts carrying the two airport
-codes were acceptable for a personal, non-commercial project, Flightradar24
-support (ticket 793422) said no: the limit applies to the log and to "any
-third-party platforms where the data is published or stored, including social
-media platforms such as Bluesky, regardless of whether the use is personal or
-commercial". Reformatting the data into a sentence does not change this, in
-their reading. Only the receiver's own data may be kept. A route that has to
-be erased after 30 days is useless to a permanent log, so Flightradar24 is
-not a route source for this project.
+```bash
+docker compose up -d
+docker compose logs -f
+```
+
+Ctrl+C stops watching the log; the bot keeps running. It starts again by itself
+after a crash or a reboot.
+
+**It posts nothing yet.** Out of the box it runs in *dry-run* mode: it logs
+sightings and draws their maps, so you can see what you would be posting. To turn
+posting on, see [Posting to X](#posting-to-x).
+
+Maps land in `data/abovetustin/images/`. An aircraft has to come inside the alarm
+zone (1.2 miles by default) and leave it again before there is anything to see, so
+give it time, or widen `distance_alarm` for a while.
+
+## Everyday commands
+
+| To | Run |
+|---|---|
+| See whether it is running | `docker compose ps` |
+| Watch the log | `docker compose logs -f` |
+| See the last 50 lines | `docker compose logs --tail 50` |
+| Restart, after editing `config.toml` | `docker compose restart` |
+| Stop | `docker compose stop` |
+| Start again | `docker compose up -d` |
+| Check the settings | `docker compose run --rm bot check` |
+| See the last 5 sightings as posts | `docker compose run --rm bot compose --last 5` |
+
+What needs what:
+
+| You changed | Run |
+|---|---|
+| `config/config.toml` | `docker compose restart` |
+| `.env` | `docker compose up -d` (a restart is not enough) |
+| The code | `docker compose up -d --build` |
+
+## Updating
+
+```bash
+cd ~/AboveRiverdale
+git pull
+docker compose up -d --build
+```
+
+Your settings, log and images are not touched. Old image layers pile up over time;
+`docker image prune` removes the unused ones.
+
+Now and then, compare `deploy/config.classic.toml` with your own `config.toml` for
+new settings. Anything you leave out uses its default.
+
+### Bringing in updates from AboveTustin
+
+Do this on the machine you develop on, not on the one running the bot:
+
+```bash
+git remote add upstream https://github.com/kevinabrandon/AboveTustin.git   # once
+git fetch upstream
+git merge upstream/master
+git push
+```
+
+A conflict in `README.md` is to be expected, as this one replaces the original:
+`git checkout --ours README.md`, `git add README.md`, then `git commit`.
+
+## Posting to X
+
+X charges for posting through its API, from credits you buy in advance. In December
+2026 a post cost about **$0.015**, a post containing a link **$0.20**, and the
+image description $0.005. [Check the current prices](https://docs.x.com/x-api/getting-started/pricing)
+first. At 40 posts a day that is roughly $25 a month with image descriptions, and
+less if you [post only the interesting ones](#posting-less).
+
+### 1. Create the app
+
+1. Sign in to [console.x.com](https://console.x.com) and create a project and an app.
+2. In the app's user authentication settings, choose **read and write**, and add
+   this callback URL exactly:
+
+   ```
+   http://localhost:8765/callback
+   ```
+
+3. Copy the **OAuth 2.0 Client ID** and **Client Secret**. The consumer key and
+   bearer token are not needed.
+
+### 2. Put them in the settings
+
+At the end of `config/config.toml`:
+
+```toml
+[x]
+client_id = "your client id"
+client_secret = "your client secret"
+```
+
+### 3. Approve it as the posting account
+
+In your browser, sign in to X **as the account that will post**. Then run:
+
+```bash
+docker compose run --rm bot x-login
+```
+
+1. Open the address it prints, and approve the app.
+2. Your browser then shows a page that cannot be reached. **That is expected.**
+3. Copy the whole address from the address bar and paste it at the prompt. You have
+   **30 seconds**. If you miss it, run the command again.
+
+It prints an `access_token` and a `refresh_token`. Add both lines to the `[x]`
+section, then check:
+
+```bash
+docker compose run --rm bot check
+```
+
+The bot renews these tokens itself and keeps the current pair in `data/`. Do not use
+the same pair anywhere else, because X cancels a token once it has been renewed.
+
+### 4. Go live
+
+```bash
+echo 'BOT_FLAGS=' > .env
+docker compose up -d
+docker compose logs --tail 20
+```
+
+The log should now say `posting to X as @YourAccount` rather than
+`dry run, posting nowhere`.
+
+**To go back to dry-run:** `rm .env`, then `docker compose up -d`.
+
+### Posting less
+
+Add this to the `[x]` section to post only sightings that earned one of these tags.
+The rest are still logged and drawn:
+
+```toml
+only_tagged = ["#2CloseForComfort", "#Helicopter"]
+```
+
+To drop the image descriptions and their cost, add `alt_text = false`. They are what
+blind and low-vision readers get in place of the map.
+
+Bluesky and Threads work too; `config.example.toml` describes both.
+
+## Settings
+
+Everything is in `config/config.toml`. These are the ones you are most likely to
+change; [`config.example.toml`](config.example.toml) explains every setting.
+
+### When to post: `[tracker]`
+
+| Setting | Starter value | Meaning |
+|---|---|---|
+| `distance_alarm` | `"1.2 mi"` | Post aircraft that come closer than this |
+| `elevation_alarm_deg` | `50` | ...or that rise higher than this many degrees above the horizon |
+| `wait_updates` | `4` | Seconds out of the zone before it posts |
+
+### The map: `[render]`
+
+| Setting | Starter value | Meaning |
+|---|---|---|
+| `style` | `"classic"` | The 2018 look. `"tar1090"` is AboveTustin's own, and needs tar1090 |
+| `zoom` | `11` | One more is twice as close |
+| `width_px`, `height_px` | `816`, `720` | Image size |
+| `ring_distances` | `["1 km", "5 km", "10 km"]` | Range rings. Miles work too: `"5 mi"` |
+| `center` | `"grid"` | `"track"` fits the whole trail; `"aircraft"` centres on the aircraft |
+| `show_receiver` | `false` | See below |
+| `tile_url`, `attribution` | OpenStreetMap | Use another map |
+
+**Your location.** With `show_receiver = false` the dot, the rings and the card's
+"Distance from Site" use a nearby grid point, not your antenna. Set it to `true` for
+your exact position, as in the 2018 posts. Either way, the "mi away" in the post text
+is measured from your real position, so many posts together do hint at where you are.
+
+**Aircraft colours** show altitude: orange is low, then green, blue, and magenta is
+high. Dark green is on the ground. A dashed trail means the signal was lost for more
+than 30 seconds.
+
+### The text: `[post]`
+
+`template` is the post, with `${...}` filled in. Handy ones:
+
+| | |
+|---|---|
+| `${flight}` `${registration}` `${type}` `${airline}` | What it is |
+| `${route}` `${origin_city}` `${dest_city}` | Where it is going |
+| `${dist_mi}` `${alt_ft}` `${el}` `${heading}` `${speed_mph}` | What it was doing |
+| `${time}` `${date}` | When |
+| `${seen_ordinal}` | How often it has been posted: 1st, 2nd, 3rd |
+
+The full list is in [`template.py`](src/abovetustin/post/template.py).
+
+`hashtags` go on every post. Each `[[post.rules]]` adds a `tag`, swaps the `template`,
+or with `skip = true` leaves the sighting out, when its conditions hold:
+
+```toml
+[[post.rules]]
+tag = "#WelcomeHome"
+destination = ["LGA"]
+
+[[post.rules]]
+skip = true                  # ignore high overflights
+altitude_min = "25000 ft"
+```
+
+Try changes on real sightings without posting:
+
+```bash
+docker compose run --rm bot compose --last 10
+```
+
+SkyAware's feed has no registration, type or owner, so `${registration}`, `${type}`,
+`${owner}`, `${desc}` and the `military` condition stay empty with it. The map's card
+looks registration and type up separately.
+
+### Outside `config.toml`: `.env`
+
+| Line | Meaning |
+|---|---|
+| `BOT_FLAGS=` | Post for real. Without this line the bot runs in dry-run |
+| `TZ=America/Chicago` | Time zone of the log. Post times use `timezone` in `[post]` |
+
+## Where things are kept
+
+| | |
+|---|---|
+| `config/config.toml` | Your settings and keys. **Back this up** |
+| `.env` | Whether it posts for real |
+| `data/abovetustin/sightings.jsonl` | Every sighting, one per line, posted or not |
+| `data/abovetustin/images/` | The maps, about 220 KB each |
+| `data/abovetustin/x_token.json` | The current X tokens |
+| `data/abovetustin/map-cache/` | Map tiles and flags. Safe to delete |
+
+Images are never deleted for you. To clear those older than 90 days:
+
+```bash
+find data/abovetustin/images -name '*.jpg' -mtime +90 -delete
+```
+
+## Troubleshooting
+
+**`cannot read http://...aircraft.json`**: open that address in a browser. If it does
+not load there either, the receiver is off or its address changed.
+
+**`Permission denied: '/data/...'`**: Docker created `data/` as root. Run
+`sudo chown -R 1000:1000 data`, then `docker compose restart`.
+
+**The settings cannot be read**: the bot runs as user 1000. If `id -u` prints another
+number, add `user: "YOUR-UID:YOUR-GID"` under `container_name` in `compose.yml`.
+
+**Nothing is ever logged as a sighting**: nothing has flown close enough yet. Watch
+for `tracking ...` lines, or set `distance_alarm = "8 mi"` for an hour and restart.
+
+**`no map tiles could be loaded`**: the machine cannot reach OpenStreetMap. The
+sighting goes out without an image, and the next one tries again.
+
+**The trail is short**: the bot only knows what it has seen since it started. Trails
+fill out a few minutes after a restart.
+
+**A landing aircraft shows a negative altitude**: ADS-B altitude is not corrected for
+the day's air pressure, so it can be a few hundred feet off.
+
+**`X token refresh failed`**: run `docker compose run --rm bot x-login` again and put
+the new pair in `config.toml`.
+
+**It says `dry run` after you went live**: `.env` must contain `BOT_FLAGS=`, and needs
+`docker compose up -d`, not a restart.
+
+## Uninstalling
+
+```bash
+cd ~/AboveRiverdale
+docker compose down --rmi all
+```
+
+That removes the container and the image. Copy `config/` and `data/` somewhere safe
+if you might come back, then delete the folder. If you no longer want the bot to have
+access to your X account, remove the app under **Settings → Security and account
+access → Apps and sessions** on X.
+
+## Running it without Docker
+
+[`deploy/README.md`](deploy/README.md) covers running it as a systemd service. Use
+`deploy/config.classic.toml` as the settings file, and ignore what it says about
+tar1090.
 
 ## Development
 
-```sh
+```bash
 uv sync
 uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
 
-Pull requests are welcome; see `CONTRIBUTING.md` for the workflow and the unit
-convention.
+On Windows use `uv run --with tzdata pytest`. A few of AboveTustin's own tests expect
+Linux and fail there.
 
-## Credits
+The classic style lives in `src/abovetustin/render/classic.py`.
 
-Written by [Kevin Brandon](https://github.com/kevinabrandon), with contributions
-to v1 from [John Wiseman](https://github.com/wiseman) (Virtual Radar Server
-support, aircraft identification), [Joseph Prochazka](https://github.com/jprochazka)
-(the [adsb-receiver](https://github.com/jprochazka/adsb-receiver) integration),
-[Sergiusz Paprzycki](https://github.com/spaprzycki) (FlightAware route lookup) and
-[Scott Schulz](https://github.com/Jestre) (screenshot cropping). The original `flightdata.py` grew out of
-[martinohanlon/flightdata](https://github.com/martinohanlon/flightdata).
+## Credits and license
 
-MIT licensed.
+Built on [AboveTustin](https://github.com/kevinabrandon/AboveTustin) by
+[Kevin Brandon](https://github.com/kevinabrandon) and its contributors, who did all
+the hard parts. Its README has the history of the project and what each source of
+route data allows.
+
+The classic map recreates the look of the web page in
+[dump1090-mutability](https://github.com/mutability/dump1090) by Oliver Jowett. Maps are
+© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, and flags
+come from [flagcdn.com](https://flagcdn.com).
+
+[MIT licensed](LICENSE).

@@ -1,0 +1,81 @@
+# A starter config for the classic map style, fed by PiAware / SkyAware.
+#
+#   mkdir -p config data && cp deploy/config.classic.toml config/config.toml
+#
+# Then change the lines marked CHANGE. Keep the copy out of git: it says where
+# you live, and later it holds your X credentials. config.example.toml at the
+# top of the repository describes every setting there is.
+
+[receiver]
+latitude_deg = 33.7458                  # CHANGE: where your antenna is. This is Tustin, CA.
+longitude_deg = -117.8261               # CHANGE
+
+[source]
+url = "http://YOUR-PI/skyaware/data/aircraft.json"      # CHANGE: your PiAware's address
+
+[tracker]
+# Post an aircraft that comes closer than this, or rises higher than this many
+# degrees above the horizon.
+distance_alarm = "1.2 mi"
+elevation_alarm_deg = 50
+
+[render]
+style = "classic"
+aircraft_db_url = "http://YOUR-PI/skyaware/db/"         # CHANGE: same address
+operator_contact = "https://github.com/YOU/AboveRiverdale"   # CHANGE: sent to the map server
+browser_channel = ""                    # the browser inside the Docker image
+width_px = 816
+height_px = 720
+zoom = 11
+ring_distances = ["1 km", "5 km", "10 km"]
+# false draws the dot and rings on a nearby grid point; true on your real position.
+show_receiver = false
+grid_deg = 0.1
+
+[routes]
+contact = "https://github.com/YOU/AboveRiverdale"       # CHANGE: sent with route lookups
+
+[post]
+timezone = "America/New_York"
+template = "${flight}: ${dist_mi}mi away @ ${alt_ft}ft and ${el}° frm hrzn, heading ${heading} @ ${speed_mph}mi/h ${time}."
+hashtags = ["#AboveRiverdale", "#RaspberryPi", "#ADSB", "#dump1090"]
+
+[[post.rules]]
+# When the route is known, say it.
+route_known = true
+template = "${flight} ${route}: ${dist_mi}mi away @ ${alt_ft}ft and ${el}° frm hrzn, heading ${heading} @ ${speed_mph}mi/h ${time}."
+
+[[post.rules]]
+tag = "#2CloseForComfort"
+altitude_max = "1000 ft"
+
+[[post.rules]]
+tag = "#UpInTheClouds"
+altitude_min = "20000 ft"
+altitude_max = "35000 ft"
+
+[[post.rules]]
+tag = "#WayTheHeckUpThere"
+altitude_min = "35000 ft"
+
+[[post.rules]]
+tag = "#MovingQuickly"
+speed_min = "300 mph"
+speed_max = "500 mph"
+
+[[post.rules]]
+tag = "#FlyingFast"
+speed_min = "500 mph"
+
+[[post.rules]]
+tag = "#Helicopter"
+category = ["helicopter"]
+
+# Uncomment when you have the keys; README.md says how to get them.
+# [x]
+# client_id = "..."
+# client_secret = "..."
+# access_token = "..."
+# refresh_token = "..."
+# alt_text = true
+# only_tagged = ["#2CloseForComfort", "#Helicopter"]    # post only these, to save money

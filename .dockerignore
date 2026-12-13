@@ -11,4 +11,9 @@ tests
 tools
 deploy
 config.toml
+config
+data
+local
+.env
+compose.yml
 *.png

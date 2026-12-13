@@ -27,9 +27,10 @@ ENV PATH=/opt/abovetustin/bin:$PATH \
 COPY --from=build /opt/abovetustin /opt/abovetustin
 # The headless shell is the chromium build Playwright uses for headless pages;
 # --with-deps adds its shared libraries and fonts through apt. Playwright's
-# bundled node needs libatomic1, which the slim image lacks.
+# bundled node needs libatomic1, which the slim image lacks. DejaVu is the font
+# of the classic map style's card.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libatomic1 \
+    && apt-get install -y --no-install-recommends libatomic1 fonts-dejavu-core \
     && playwright install --with-deps chromium-headless-shell \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --uid 1000 --create-home abovetustin \
