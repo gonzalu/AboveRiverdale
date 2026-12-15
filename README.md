@@ -33,7 +33,9 @@ has caught.
 - [The web page](#the-web-page)
 - [Updating](#updating)
 - [Posting to X](#posting-to-x)
+- [Posting to Bluesky](#posting-to-bluesky)
 - [Settings](#settings)
+- [Every setting](#every-setting)
 - [Where things are kept](#where-things-are-kept)
 - [Troubleshooting](#troubleshooting)
 - [Uninstalling](#uninstalling)
@@ -210,16 +212,23 @@ less if you [post only the interesting ones](#posting-less).
 
 ### 1. Create the app
 
-1. Sign in to [console.x.com](https://console.x.com) and create a project and an app.
-2. In the app's user authentication settings, choose **read and write**, and add
-   this callback URL exactly:
+1. Sign in to [console.x.com](https://console.x.com) as the account that will post, and
+   create an app. An app you already have works too, even an old one.
+2. Open the app and click **Set up** next to **User authentication settings**:
+   - **Permissions:** read and write.
+   - **Type:** Web App, or Automated App / Bot. Not Native App, which has no secret.
+   - **Callback URL**, exactly:
 
-   ```
-   http://localhost:8765/callback
-   ```
+     ```
+     http://127.0.0.1:8765/callback
+     ```
 
-3. Copy the **OAuth 2.0 Client ID** and **Client Secret**. The consumer key and
-   bearer token are not needed.
+3. Save, and copy the **OAuth 2.0 Client ID** and **Client Secret** right away: X shows the
+   secret only once. The bearer token, consumer key and access token are not needed.
+4. Buy some credits. Set a **spend cap**, and turn on the **low balance alert**. When the
+   cap is reached, X refuses posts until the next billing cycle.
+5. Back on the app's page, click **Manage** next to **API access**, then
+   **Connect · Production** under Pay Per Use.
 
 ### 2. Put them in the settings
 
@@ -236,7 +245,7 @@ client_secret = "your client secret"
 In your browser, sign in to X **as the account that will post**. Then run:
 
 ```bash
-docker compose run --rm bot x-login
+docker compose run --rm bot x-login --redirect-uri http://127.0.0.1:8765/callback
 ```
 
 1. Open the address it prints, and approve the app.
@@ -263,7 +272,7 @@ docker compose logs --tail 20
 ```
 
 The log should now say `posting to X as @YourAccount` rather than
-`dry run, posting nowhere`.
+`dry run, posting nowhere`. Each post then adds a line starting `posted to X`.
 
 **To go back to dry-run:** `rm .env`, then `docker compose up -d`.
 
@@ -273,18 +282,60 @@ Add this to the `[x]` section to post only sightings that earned one of these ta
 The rest are still logged and drawn:
 
 ```toml
-only_tagged = ["#2CloseForComfort", "#Helicopter"]
+only_tagged = ["#AirForceOne", "#Military", "#BizJet", "#Seaplane"]
 ```
+
+Then run `docker compose restart`. Any tag from your `[[post.rules]]` can go in the list.
 
 To drop the image descriptions and their cost, add `alt_text = false`. They are what
 blind and low-vision readers get in place of the map.
 
-Bluesky and Threads work too; `config.example.toml` describes both.
+Threads works too; `config.example.toml` describes it. Its images come from the
+Bluesky post, so it needs Bluesky set up first.
+
+## Posting to Bluesky
+
+Bluesky charges nothing to post, so it can take every sighting that passes the skip
+rules, not only the tagged ones. The bot uploads the map itself, and hashtags become
+clickable tags.
+
+1. Create the account in the Bluesky app or at [bsky.app](https://bsky.app).
+2. In **Settings > Privacy and security > App passwords**, add one named for the bot.
+   Copy it: Bluesky shows it only once. Never put the account's own password in the
+   config.
+3. Add this to `config/config.toml`, with your handle and the app password:
+
+   ```toml
+   [bluesky]
+   handle = "yourbot.bsky.social"
+   app_password = "xxxx-xxxx-xxxx-xxxx"
+   ```
+
+4. Run the check, which logs in to Bluesky, then restart:
+
+   ```bash
+   docker compose run --rm bot check
+   docker compose restart
+   ```
+
+   The log should now say
+   `posting to Bluesky as yourbot.bsky.social and X as @YourAccount`.
+
+The X `only_tagged` list does not apply to Bluesky. To narrow Bluesky too, give
+`[bluesky]` an `only_tagged` list of its own.
+
+### Your own domain as the handle
+
+A handle can be any domain or subdomain you control, such as
+`aboveriverdale.example.com`, with no web page needed there. In the Bluesky app, go to
+**Settings > Account > Handle > I have my own domain**. It shows a DNS `TXT` record.
+Add that record at your DNS host, then click **Verify**. The bot's `handle` in
+`config.toml` must then be the new one.
 
 ## Settings
 
 Everything is in `config/config.toml`. These are the ones you are most likely to
-change; [`config.example.toml`](config.example.toml) explains every setting.
+change. [Every setting](#every-setting) lists all of them, with their defaults.
 
 ### Receivers: `[source]`
 
@@ -416,13 +467,364 @@ Try changes on real sightings without posting:
 docker compose run --rm bot compose --last 10
 ```
 
-### Outside `config.toml`: `.env`
+## Every setting
 
-| Line | Meaning |
+This is the complete list of what `config/config.toml` takes, section by section. The
+**Default** column is what the bot uses when you leave a setting out. "Required" means
+the bot will not start without it. [`config.example.toml`](config.example.toml) has
+the same settings as a commented file you can copy from.
+
+An unknown key in a rule or a webhook stops the bot with an error naming it, so a typo
+cannot pass silently. Run `docker compose run --rm bot check` after every change. It
+reads the whole file and says what is wrong, before the running bot ever sees it.
+
+### How values are written
+
+| Kind | Written as | Examples |
+|---|---|---|
+| Distance | A string with a unit | `"1.2 mi"`, `"1 nmi"`, `"2 km"`, `"500 m"`, `"10000 ft"` |
+| Speed | A string with a unit | `"300 mph"`, `"250 kt"` |
+| Vertical rate | A string with a unit | `"-1000 ft/min"` (descending), `"500 ft/min"` |
+| Time span | A string with a unit | `"30 s"`, `"2 min"`, `"1 h"`, `"30 d"` |
+| Angle | A plain number, in degrees | `50`, `157.5` |
+| Count | A whole number | `4`, `1979` |
+| Switch | `true` or `false`, no quotes | `true` |
+| Time window | A string, 24-hour clock | `"23:00-07:00"` (may cross midnight) |
+
+**Miles:** `mi` is the statute mile (1,609 m), the one in the post text. Nautical miles
+are `nmi` (1,852 m). `NM` is not understood and stops the bot with an error.
+
+`DATA` below means the bot's data folder: `/data/abovetustin` in Docker, which is the
+`data` volume, otherwise `~/.local/share/abovetustin`.
+
+### `[receiver]` (required)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `latitude_deg` | Required | Where the antenna is, in decimal degrees. North is positive |
+| `longitude_deg` | Required | West is negative: New York is about `-73.9` |
+
+Every distance, elevation and "mi away" is measured from here. Keep this file out of
+any repository.
+
+### `[source]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `url` | `"http://localhost/tar1090/data/aircraft.json"` | One receiver's `aircraft.json` |
+| `urls` | | Several receivers, read as one. Use `url` or `urls`, not both. Each may be listed only once |
+| `poll_interval` | `"1 s"` | How often the receivers are read |
+| `timeout` | `"10 s"` | How long to wait for a receiver before counting it as down |
+
+With several receivers, each aircraft is taken from whichever has its freshest position.
+A receiver that stops answering, or keeps sending the same old data, is left out until it
+recovers.
+
+### `[tracker]` (required): when a sighting happens
+
+An aircraft is **in the zone** when it is closer than `distance_alarm`, or higher above
+the horizon than `elevation_alarm_deg`. While it is in the zone, the bot remembers its
+closest moment. Once it has been out of the zone for `wait_updates` readings in a row, that
+moment becomes a **sighting**, which the rules then post or skip.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `distance_alarm` | Required | The zone's radius |
+| `elevation_alarm_deg` | Required | Or anything higher above the horizon than this, however far |
+| `military_distance_alarm` | Same as `distance_alarm` | A larger radius for military aircraft in the air. Parked ones are ignored. Needs `[aircraft_db]`, or a receiver that knows which aircraft are military |
+| `wait_updates` | `4` | Readings out of the zone before the sighting is complete. With `poll_interval = "1 s"`, that is 4 seconds |
+| `max_position_age` | `"30 s"` | A position older than this counts as gone, so an aircraft that fades out inside the zone is still posted |
+
+The elevation counts as well as the distance: with `50`, an airliner at 35,000 ft is in
+the zone when it is within about 5.6 miles and nearly overhead. To post only by distance,
+set `elevation_alarm_deg = 90`.
+
+### `[aircraft_db]`: what each aircraft is
+
+The section being there turns it on. It downloads the
+[tar1090 aircraft database](https://github.com/wiedehopf/tar1090-db), which supplies
+registration, type, long name, owner, year and the military and interesting flags. These
+are what a receiver such as PiAware does not send. Anything the receiver does send is kept.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | `false` keeps the section but turns it off |
+| `url` | The tar1090-db `aircraft.csv.gz` on GitHub | Where to download it |
+| `path` | `DATA/aircraft.sqlite` | Where the copy is kept |
+| `refresh` | `"30 d"` | A copy older than this is replaced when the bot starts |
+| `timeout` | `"2 min"` | Longest the download may take |
+
+### `[web]`: the status page
+
+The section being there turns it on. The page has no login, so keep it on your own
+network.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | `false` keeps the section but turns it off |
+| `host` | `"0.0.0.0"` | The address it listens on: `"0.0.0.0"` is every network, `"127.0.0.1"` only this computer |
+| `port` | `8095` | The port inside the container. In Docker, change the outside one with `WEB_PORT` in `.env` |
+
+### `[log]`
+
+| Setting | Default | What it does |
+|---|---|---|
+| `path` | `DATA/sightings.jsonl` | Every sighting, posted or skipped, one JSON line each, with where it was posted |
+
+The `seen` counts, `repeat_after` and the web page all read this file, so deleting it
+starts them over.
+
+### `[render]`: the map image
+
+| Setting | Default | Style | What it does |
+|---|---|---|---|
+| `enabled` | `true` | Both | `false` posts text only |
+| `style` | `"tar1090"` | | `"classic"` draws the 2018 dump1090 look itself. `"tar1090"` screenshots a tar1090 page |
+| `zoom` | `11` | Both | Map zoom. One more is twice as close |
+| `width_px` | `1280` | Both | Image width |
+| `height_px` | `720` | Both | Image height |
+| `image_format` | `"jpeg"` | Both | `"jpeg"` or `"png"`. Bluesky refuses images over 1,000,000 bytes, which a PNG often is |
+| `jpeg_quality` | `85` | Both | 1 to 100 |
+| `center` | `"grid"` | Both | `"grid"`: your position moved to the nearest point of a grid, so the posts don't all point at your home. `"receiver"`: your exact position. `"aircraft"`: the aircraft at its closest. `"track"`: the whole trail, zoomed in no further than `zoom` |
+| `grid_deg` | `0.1` | Both | The grid's spacing in degrees. `0.1` is about 11 km north to south |
+| `show_receiver` | `false` | Both | `true` draws your exact position. With `false`, tar1090 draws no dot or rings, and the classic style puts them on the grid point |
+| `ring_distances` | `["1 mi", "2 mi", "5 mi"]` | Both | The range rings |
+| `image_dir` | `DATA/images` | Both | Where the images are kept. The web page shows them from here |
+| `tile_url` | OpenStreetMap | Classic | Map tiles, as `{z}/{x}/{y}` |
+| `attribution` | `"© OpenStreetMap contributors"` | Classic | Credit printed on the map. Change it with `tile_url` |
+| `cache_dir` | `DATA/map-cache` | Classic | Downloaded tiles, kept for a month |
+| `aircraft_db_url` | None | Classic | SkyAware's database, such as `"http://YOUR-PI/skyaware/db/"`, for registrations and types on the card |
+| `url` | `"http://localhost/tar1090/"` | tar1090 | The tar1090 page to screenshot |
+| `info_panel` | `false` | tar1090 | Keep tar1090's panel with registration, route and photo |
+| `photo_source` | `"planespotting"` | tar1090 | The panel's photo: `"planespotting"` (mostly Europe, no setup), `"planespotters"` (worldwide, needs `operator_contact`) or `"none"` |
+| `photo_wait` | `"8 s"` | tar1090 | How long to wait for the panel's photo |
+| `operator_contact` | None | tar1090 | Your URL or email, which planespotters.net requires. Needed for `photo_source = "planespotters"` and for `[post] photo` |
+| `labels_selected_only` | `false` | tar1090 | With labels on, label only the sighted aircraft |
+| `browser_channel` | `"chrome"` | tar1090 | `""` for the Chromium that Docker has, `"chrome"` or `"msedge"` for an installed one |
+| `reload_after` | `"1 h"` | tar1090 | Reopen the page this often while idle, to keep its memory down |
+
+**`[render.tar1090]`** passes anything to tar1090's URL as written: `enableLabels = true`,
+`extendedLabels = 2`, `baseMap = "esri"`, `overlays = "noaa_radar"`, `mapDim = 0.45`.
+
+**`[render.toggles]`** sets switches from tar1090's settings menu, `true` or `false`:
+`darkMode`, `MapDim`, `ColoredTrails`, `monochromeMarkers` and so on.
+
+### `[routes]`: where each flight is going
+
+Fills `${route}`, `${origin}`, `${dest}` and the route conditions of rules.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | `false` looks up nothing |
+| `order` | Every configured source, free ones first | Which sources to ask, in order, until one knows: `"adsb.im"`, `"standing-data"`, `"flightaware"`. `[]` asks none |
+| `routeset_url` | `"http://adsb.im/api/0/routeset"` | adsb.im, the route source tar1090 uses |
+| `contact` | This project's GitHub page | Sent to adsb.im with each lookup. Their terms ask for a way to reach you, so put your own URL or email |
+| `url` | adsb.lol's copy of the standing data | Virtual Radar Server's schedule table, with `{prefix}` and `{callsign}` |
+| `timeout` | `"10 s"` | For each lookup |
+| `cache` | `"6 h"` | How long an answer is remembered |
+| `max_off_route` | `"150 km"` | Flight numbers get reused. A route counts only if the aircraft is this close to it, or within 15 % of a long leg |
+| `max_past_end` | `"100 km"` | ...and no farther than this before its start or past its end |
+| `low_altitude` | `"10000 ft"` | ...and below this height, within `terminal_radius` of one of its airports |
+| `terminal_radius` | `"100 km"` | See `low_altitude` |
+
+### `[aeroapi]`: FlightAware, paid
+
+A paid route source for what the free ones miss. It is asked last, and when no skip rule
+looks at the route, only for sightings that will be posted.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `api_key` | Required in this section | From [FlightAware's AeroAPI portal](https://www.flightaware.com/aeroapi/portal/) |
+| `enabled` | `true` | `false` keeps the key but turns it off |
+| `daily_limit` | `100` | Most lookups a day, to cap the bill |
+| `cache` | `"6 h"` | How long an answer is remembered |
+| `timeout` | `"10 s"` | For each lookup |
+| `url` | FlightAware's AeroAPI address | Only for testing |
+
+### `[airlines]`: airline names
+
+Turns `UAL` into United Airlines for `${airline}` and `${operator}`.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | `false` leaves `${airline}` empty |
+| `url` | Virtual Radar Server's `airlines.csv` on GitHub | Where to download the list |
+| `path` | `DATA/airlines.csv` | Where the copy is kept |
+| `refresh` | `"30 d"` | A copy older than this is downloaded again |
+| `timeout` | `"30 s"` | Longest the download may take |
+
+### `[post]`: the text, shared by every account
+
+| Setting | Default | What it does |
+|---|---|---|
+| `template` | `"#${flight} : ${dist_mi} mi away @ ${alt_ft} ft and ${el}° frm hrzn, heading ${heading} @ ${speed_mph}mi/h ${time}."` | The post, with `${...}` filled in. The [variables](#template-variables) are listed below |
+| `hashtags` | None | Added to every post after any rule tags, as long as they fit |
+| `links` | None | Links to the flight under the text, in this order: `"adsb.fi"`, `"adsb.lol"`, `"airplanes.live"`, `"flightaware"`, `"flightradar24"`. X adds them only with `[x] links = true` |
+| `photo` | `"none"` | A planespotters.net photo of the aircraft as a second image: `"after"` the map or `"before"` it. Needs `[render] operator_contact` |
+| `repeat_after` | `"0 s"` (no limit) | Post each aircraft at most once in this time. It counts from the last post and survives restarts |
+| `timezone` | The computer's | Clock for `${time}`, `${date}` and the `hours` and `weekdays` conditions, as an IANA name like `"America/New_York"` |
+
+### `[[post.rules]]`: tags, templates and skips
+
+Each `[[post.rules]]` block is one rule. A rule applies when **all** of its conditions
+hold, and a rule with no conditions always applies. Each rule then does one of these:
+
+| Action | What it does |
 |---|---|
-| `BOT_FLAGS=` | Post for real. Without this line the bot runs in dry-run |
-| `WEB_PORT=8100` | Port of the web page, 8095 otherwise |
-| `TZ=America/Chicago` | Time zone of the log. Post times use `timezone` in `[post]` |
+| `skip = true` | Don't post the sighting anywhere. It is still logged and shown under **Skipped**. The first matching skip rule is the reason the log gives: `post.rules[0]` is the first block |
+| `tag = "#Name"` | Add the hashtag. Every matching rule adds its own, in order, as long as they fit |
+| `template = "..."` | Use this text in place of `[post] template`. The first matching rule with a template wins |
+| `append = "..."` | Add this sentence after the text. Every matching rule adds its own |
+
+A rule may combine `tag`, `template` and `append`, but a skip rule takes none of them.
+Rules are read from top to bottom, so put special cases before general ones.
+
+**Conditions.** Ranges include both ends. Leave out a setting to not check it.
+
+| Condition | Matches when |
+|---|---|
+| `altitude_min`, `altitude_max` | The altitude at the closest moment is within the range |
+| `distance_min`, `distance_max` | The closest distance is within the range |
+| `speed_min`, `speed_max` | The ground speed is within the range |
+| `vertical_rate_min`, `vertical_rate_max` | Climbing (positive) or descending (negative) within the range |
+| `elevation_min_deg`, `elevation_max_deg` | Its height above the horizon, in degrees, is within the range |
+| `heading_min_deg`, `heading_max_deg` | Its heading is within the range. May wrap through north: `315` to `45` |
+| `hours` | The local time is within the window, such as `"23:00-07:00"` |
+| `weekdays` | The day is one of these: `["sat", "sun"]` |
+| `airline` | The callsign starts with one of these three letters: `["UAL", "EDV"]` |
+| `icao` | The aircraft is one of these addresses, six hex digits: `["ADFDF8"]` |
+| `type` | Its ICAO type is one of these: `["B748", "C172"]` |
+| `category` | It broadcasts one of these categories, as codes or words: `light`, `small`, `large`, `heavy`, `high-performance`, `helicopter`, `glider`, `balloon`, `parachutist`, `ultralight`, `drone`, `spacecraft` |
+| `desc_contains` | Its long type name contains one of these, any case: `["Gulfstream"]` |
+| `operator_contains` | Its airline or owner contains one of these, any case: `["air medical"]` |
+| `year_min`, `year_max` | The year it was built is within the range |
+| `seen_min`, `seen_max` | How many times it has been posted, this time included |
+| `military` | `true`: listed as military, or a US military address. `false`: not |
+| `interesting` | The database marks it interesting: government, test or celebrity |
+| `anonymous` | It has a temporary ID such as `~D10072`, with no real address |
+| `on_ground` | It is on the ground |
+| `callsign_known` | It sent a callsign |
+| `desc_known`, `year_known` | The database has its long name, or its year |
+| `route_known` | A route was found |
+| `destination_known` | The destination is known (`false` for `"TEB-?"`) |
+| `route_source` | The route came from one of these sources: `["flightaware"]` |
+| `origin`, `destination` | The flight left from, or is going to, one of these airports, ICAO or IATA: `["LGA", "KTEB"]` |
+
+The switches (`military` to `destination_known`) take `true` or `false`, and `false` is
+a condition too: `military = false` matches only aircraft that are not military.
+
+### Account sections: `[bluesky]`, `[threads]`, `[x]`
+
+Without any of them, the bot only logs and draws. Each one takes these, which replace the
+shared `[post]` setting for that account alone:
+
+| Setting | Default | What it does |
+|---|---|---|
+| `template` | `[post] template` | This account's own text |
+| `hashtags` | `[post] hashtags` | This account's own hashtags |
+| `[[bluesky.rules]]` and so on | `[[post.rules]]` | This account's own tag and template rules, replacing all the shared ones. Skip rules may only be in `[[post.rules]]`, so a sighting is posted everywhere or nowhere |
+| `only_tagged` | Everything | Post only sightings that matched a rule with one of these tags. Each must be a `tag` of a rule |
+
+**`[bluesky]`**
+
+| Setting | Default | What it does |
+|---|---|---|
+| `handle` | Required | The account, such as `"yourbot.bsky.social"` or your own domain |
+| `app_password` | Required | An app password from Bluesky's settings. Never the account password |
+| `service` | `"https://bsky.social"` | The server the account lives on |
+| `manifest` | `false` | Also write a public record of each post, linking its copies on Threads and X |
+| `manifest_collection` | `"io.github.kevinabrandon.abovetustin.sighting"` | Where those records go |
+
+**`[threads]`**
+
+| Setting | Default | What it does |
+|---|---|---|
+| `access_token` | Required | A long-lived token from a Meta developer app with the Threads use case |
+| `images` | `"bluesky"` | Threads only takes images by web address, so it reuses the Bluesky post's copies. `"none"` posts text only. `"bluesky"` needs `[bluesky]` |
+| `topic_tag` | `true` | Threads has one topic tag per post: `true` for the first rule tag, `"planespotting"` for the same one every time, `false` for none |
+| `token_path` | `DATA/threads_token.json` | Where the bot keeps the token it renews every 60 days |
+| `timeout` | `"30 s"` | For each request |
+
+**`[x]`**
+
+| Setting | Default | What it does |
+|---|---|---|
+| `client_id` | Required | The app's OAuth 2.0 Client ID |
+| `client_secret` | None | Its Client Secret |
+| `access_token`, `refresh_token` | None | The first pair, from `x-login`. The bot renews them itself |
+| `alt_text` | `true` | Image descriptions, $0.005 each |
+| `links` | `false` | Add the `[post] links` and the photo. A post with a link costs $0.20, not $0.015 |
+| `token_path` | `DATA/x_token.json` | Where the bot keeps the current pair. A new pair in the config replaces it |
+| `timeout` | `"30 s"` | For each request |
+
+### `[[post.webhooks]]`: send sightings elsewhere
+
+Calls a web address for each posted sighting, for a display or a home automation hub.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `url` | Required | The address. It may use `${text}` and any [variable](#template-variables), URL-encoded |
+| `name` | `"webhook 1"` and so on | Its name in the log |
+| `template` | `[post] template` | The text for `${text}`. The request has no body |
+| `method` | `"POST"` | `"POST"` or `"GET"` |
+| `only_tagged` | Everything | Only sightings that matched rules with these tags |
+| `hours` | Always | Only within this window: `"08:00-22:00"` |
+| `timeout` | `"30 s"` | For each request |
+| `[[post.webhooks.rules]]` | None | Rules with the same conditions and a `template` each. The first that holds supplies the text |
+
+### Template variables
+
+For `template`, `append` and webhook addresses, written `${name}`. Anything unknown shows
+as `?`.
+
+| Variable | Gives |
+|---|---|
+| `${flight}` | Callsign, else registration, else the address |
+| `${icao}` | The 24-bit address: `A1B2C3` |
+| `${registration}` | `N654FX` |
+| `${type}` | ICAO type: `GLF6` |
+| `${desc}` | Long type name: `Gulfstream G650`. The type when unknown |
+| `${desc_raw}` | As the database spells it: `GULFSTREAM G650` |
+| `${owner}` | Registered owner: `Southwest Airlines` |
+| `${owner_raw}` | As the database spells it |
+| `${airline}` | The airline flying the callsign |
+| `${operator}` | The airline, else the owner |
+| `${year}` | Year built |
+| `${category}` | What it says it is: `light`, `large`, `heavy`, `helicopter` |
+| `${dist_mi}`, `${dist_km}`, `${dist_nm}` | Closest distance in statute miles, kilometres, nautical miles |
+| `${alt_ft}`, `${alt_m}` | Altitude at the closest moment |
+| `${alt_ft_comma}`, `${alt_m_comma}` | The same with a thousands separator: `37,250` |
+| `${el}` | Degrees above the horizon |
+| `${az}` | Bearing from you, in degrees |
+| `${heading}` | Compass point: `NE` |
+| `${track}` | Heading in degrees |
+| `${speed_mph}`, `${speed_kmph}`, `${speed_kts}` | Ground speed |
+| `${vert_rate_ftpm}`, `${vert_rate_mpm}` | Climb or descent per minute |
+| `${squawk}` | Transponder code |
+| `${rssi}` | Signal strength, dB |
+| `${time}`, `${date}` | When, in `[post] timezone`: `20:19:04`, `2026-12-14` |
+| `${route}` | The leg: `LAX-SFO`, or `TEB-?` with only the origin known |
+| `${route_full}` | Every stop: `SFO-IAH-DEN-LGA` |
+| `${origin}`, `${dest}` | Airport codes, IATA where there is one |
+| `${origin_icao}`, `${dest_icao}` | ICAO codes |
+| `${origin_city}`, `${dest_city}` | The cities they serve |
+| `${route_source}` | Which source knew the route |
+| `${seen}` | Times posted, this one included |
+| `${seen_before}` | Times posted before, 0 the first time |
+| `${seen_ordinal}` | `1st`, `2nd`, `3rd` |
+| `${id}` | The sighting's id: `20261214T011904Z_a89c29` |
+
+### `.env`
+
+Docker settings, one per line, in `.env` next to `docker-compose.yml`. After a change,
+run `docker compose up -d`. A restart does not read it.
+
+| Line | Default | What it does |
+|---|---|---|
+| `BOT_FLAGS=` | `--dry-run` | Empty posts for real. Without the line, the bot posts nowhere |
+| `WEB_PORT=8100` | `8095` | The status page's port on the host |
+| `TZ=America/Chicago` | `America/New_York` | Time zone of the log lines. Post times use `[post] timezone` |
+
 
 ## Where things are kept
 
@@ -474,7 +876,7 @@ fill out a few minutes after a restart.
 **A landing aircraft shows a negative altitude**: ADS-B altitude is not corrected for
 the day's air pressure, so it can be a few hundred feet off.
 
-**`X token refresh failed`**: run `docker compose run --rm bot x-login` again and put
+**`X token refresh failed`**: [approve the bot again](#3-approve-it-as-the-posting-account) and put
 the new pair in `config.toml`.
 
 **It says `dry run` after you went live**: `.env` must contain `BOT_FLAGS=`, and needs

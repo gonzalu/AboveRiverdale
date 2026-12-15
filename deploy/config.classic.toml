@@ -163,6 +163,12 @@ speed_min = "500 mph"
 tag = "#Helicopter"
 category = ["helicopter"]
 
+# Uncomment when you have an app password; README.md says how to get one.
+# Bluesky is free, so it takes every post, not only the tagged ones.
+# [bluesky]
+# handle = "yourbot.bsky.social"
+# app_password = "xxxx-xxxx-xxxx-xxxx"
+
 # Uncomment when you have the keys; README.md says how to get them.
 # [x]
 # client_id = "..."
