@@ -467,6 +467,50 @@ Try changes on real sightings without posting:
 docker compose run --rm bot compose --last 10
 ```
 
+### Links to tracking sites: `links`
+
+Posts can end with a line of links that open the aircraft on flight-tracking sites:
+
+> DAL869 LGA-DFW: 0.8mi away @ 4275ft ... #ADSB #dump1090<br>
+> adsb.fi · adsb.lol · airplanes.live · FlightAware · Flightradar24
+
+The starter settings have no `links` line, so posts have no links. To add them, put a
+`links` line under `[post]`, with the sites you want **in square brackets**, each in
+quotes and separated by commas:
+
+```toml
+[post]
+links = ["adsb.fi", "flightradar24"]
+```
+
+| Site | Opens |
+|---|---|
+| `"adsb.fi"` | The aircraft on adsb.fi's map, with its whole trail for the day. Free, no account |
+| `"adsb.lol"` | The same on adsb.lol |
+| `"airplanes.live"` | The same on airplanes.live |
+| `"flightaware"` | The flight on FlightAware, by its callsign |
+| `"flightradar24"` | The flight on Flightradar24, by its callsign |
+
+- **Any mix of them works**: one, a few or all five, each listed once.
+- **The order is up to you.** It is just the order they appear in on the post.
+- Aircraft that sent no callsign get no FlightAware or Flightradar24 link, and aircraft
+  with a temporary ID such as `~D10072` get no links at all.
+- The links say nothing about where your receiver is.
+- On Bluesky, room is kept for the links first, so on a long post some hashtags may be
+  left off to fit the 300 characters.
+- **X doesn't get the links unless you also put `links = true` under `[x]`.** Leaving
+  them off saves money: X charges $0.20 for a post with a link, against $0.015
+  without one. This is a different setting, which only switches links on or off for X.
+  The `[post]` one says which sites.
+
+Common mistakes:
+
+| Written | Why it fails |
+|---|---|
+| `links = true` under `[post]` | `[post] links` needs a list of sites. `true` goes only under `[x]` |
+| `links = "adsb.fi", "adsb.lol"` | A list needs square brackets. The bot reports this as "not valid TOML" |
+| `links = ["adsb"]` | Not a site name. The error lists the right ones |
+
 ## Every setting
 
 This is the complete list of what `config/config.toml` takes, section by section. The
@@ -659,7 +703,7 @@ Turns `UAL` into United Airlines for `${airline}` and `${operator}`.
 |---|---|---|
 | `template` | `"#${flight} : ${dist_mi} mi away @ ${alt_ft} ft and ${el}° frm hrzn, heading ${heading} @ ${speed_mph}mi/h ${time}."` | The post, with `${...}` filled in. The [variables](#template-variables) are listed below |
 | `hashtags` | None | Added to every post after any rule tags, as long as they fit |
-| `links` | None | Links to the flight under the text, in this order: `"adsb.fi"`, `"adsb.lol"`, `"airplanes.live"`, `"flightaware"`, `"flightradar24"`. X adds them only with `[x] links = true` |
+| `links` | Not in the file: no links | A list of tracking sites to link under the text, in brackets, in the order you want them: any of `"adsb.fi"`, `"adsb.lol"`, `"airplanes.live"`, `"flightaware"`, `"flightradar24"`. See [Links to tracking sites](#links-to-tracking-sites-links) |
 | `photo` | `"none"` | A planespotters.net photo of the aircraft as a second image: `"after"` the map or `"before"` it. Needs `[render] operator_contact` |
 | `repeat_after` | `"0 s"` (no limit) | Post each aircraft at most once in this time. It counts from the last post and survives restarts |
 | `timezone` | The computer's | Clock for `${time}`, `${date}` and the `hours` and `weekdays` conditions, as an IANA name like `"America/New_York"` |
@@ -753,7 +797,7 @@ shared `[post]` setting for that account alone:
 | `client_secret` | None | Its Client Secret |
 | `access_token`, `refresh_token` | None | The first pair, from `x-login`. The bot renews them itself |
 | `alt_text` | `true` | Image descriptions, $0.005 each |
-| `links` | `false` | Add the `[post] links` and the photo. A post with a link costs $0.20, not $0.015 |
+| `links` | `false` | `true` or `false`, unlike `[post] links`. `true` sends X the sites listed in `[post] links`, and the photo credit. A post with a link costs $0.20, not $0.015 |
 | `token_path` | `DATA/x_token.json` | Where the bot keeps the current pair. A new pair in the config replaces it |
 | `timeout` | `"30 s"` | For each request |
 
