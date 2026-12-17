@@ -370,48 +370,267 @@ condition work. A copy older than `refresh` is replaced when the bot starts.
 | `elevation_alarm_deg` | `50` | ...or that rise higher than this many degrees above the horizon |
 | `wait_updates` | `4` | Seconds out of the zone before it posts |
 
-### What to post: the skip rules
+### Choosing what to post: the rules
 
-The starter settings leave out **everyday airliners** and post everything else: military,
-business jets, seaplanes, helicopters, private aircraft, cargo and the rarer airlines.
+A `[[post.rules]]` block is an instruction: *if an aircraft looks like this, do that*. Four
+things explain nearly all of it:
 
-The airlines are listed by the first three letters of the callsign, so `UAL123` is `UAL`.
-Add or remove them under the first `[[post.rules]]`:
+1. **Everything that comes close enough is posted, unless a rule says to skip it.** There is
+   no list of allowed airlines. There is only a list of skipped ones, so to allow an airline
+   you take it off that list.
+2. **One skip is enough.** If any skip rule matches, the aircraft is not posted anywhere, and
+   no other rule can bring it back.
+3. **The other rules only change the words**: they add a hashtag, a sentence or different
+   text to a post that is going out anyway.
+4. **The blocks look different because each uses only the lines it needs.** They all draw on
+   the same set of keywords, and any keyword may go in any block.
+
+What counts as close enough is decided before the rules, by
+[`[tracker]`](#when-to-post-tracker).
+
+#### How to read a rule
+
+```toml
+[[post.rules]]                    # a new rule starts here
+skip = true                       # DO: leave it out
+military = false                  # IF: it is not military
+airline = ["AAL", "DAL", "UAL"]   # AND IF: it is American, Delta or United
+```
+
+Every rule has two kinds of line:
+
+| Kind | Keywords | Meaning |
+|---|---|---|
+| **What to do** | `skip`, `tag`, `template`, `append` | Every rule needs at least one |
+| **When to do it** | Everything else: `airline`, `type`, `military`, `altitude_max`... | None means always |
+
+- **Separate lines mean AND.** All of them must be true.
+- **A list in `[ ]` means OR.** Any one of its items is enough.
+
+So the rule above says: leave it out if it is not military **and** it is American **or**
+Delta **or** United. To say OR between two different keywords, write two rules.
+
+The way a value is written depends on what it is:
+
+| Value | Write it like | Used by |
+|---|---|---|
+| A list of words | `["DAL", "UAL"]` | `airline`, `type`, `category`, `icao`, `origin`... |
+| Yes or no | `true` or `false`, small letters, no quotes | `skip`, `military`, `anonymous`, `route_known`... |
+| An amount with a unit | `"1000 ft"`, `"300 mph"`, `"2 mi"` | `altitude_`, `speed_`, `distance_` and `vertical_rate_` `min` and `max` |
+| A plain number | `45` | Degrees, years and counts |
+| Text | `"#Military"` | `tag`, `template`, `append` |
+
+[`[[post.rules]]`](#postrules-tags-templates-and-skips) further down lists every keyword.
+
+#### The rules you start with
+
+These are the blocks in the starter settings, from top to bottom. The log counts from 0, so
+`not posted: matches post.rules[0]` means the first one. Blocks turned off with `#` are not
+counted.
+
+| Log number | If the aircraft... | Then |
+|---|---|---|
+| **0** | is flown by one of 25 everyday airlines, and is not military | **Skip** |
+| **1** | sent no callsign, is an airliner type, and is not military | **Skip**. Without a callsign the bot cannot tell the airline, so it goes by the type |
+| **2** | has a temporary ID like `~D10072` | **Skip**. These have no name or type, and are mostly aircraft the bot has already seen |
+| 3 | is one of the three presidential aircraft, by address | Add `#AirForceOne`, and start the text with "Air Force One" |
+| 4 | is military: listed as such, or with a US military address | Add `#Military` |
+| 5 | is a business jet, by type, and is not military | Add `#BizJet` |
+| 6 | is a flying boat or floatplane, by type | Add `#Seaplane` |
+| 7 | is a Caravan, and its owner's name sounds like a seaplane operator | Add `#Seaplane` |
+| 8 | has a type name in the database | Add it: "Boeing 737-800." |
+| 9 | has a known route | Use the text that includes the route |
+| 10 | is at 1,000 ft or lower | Add `#2CloseForComfort` |
+| 11 | is between 20,000 and 35,000 ft | Add `#UpInTheClouds` |
+| 12 | is at 35,000 ft or higher | Add `#WayTheHeckUpThere` |
+| 13 | is doing 300 to 500 mph | Add `#MovingQuickly` |
+| 14 | is doing 500 mph or more | Add `#FlyingFast` |
+| 15 | says it is a helicopter | Add `#Helicopter` |
+
+Three real flights, put through them:
+
+- **DAL1475** starts with `DAL`, so rule 0 skips it. Nothing else matters.
+- **PAT326**, an Army C-12 at 625 ft: no skip rule matches, so it is posted. Rules 4, 8 and
+  10 add `#Military`, "Beech C-12V Huron." and `#2CloseForComfort`.
+- **JSX883**: `JSX` is not on the list, so it is posted. Rules 8, 9 and 13
+  add "Embraer ERJ-145.", the route `HPN-DJT` and `#MovingQuickly`.
+
+Order matters in one case only: when several matching rules have a `template`, the first one
+is used. That is why Air Force One comes before the route rule. Every matching `tag` and
+`append` is added, and a skip rule works wherever you put it.
+
+#### Choosing airlines
+
+An airline is the **first three letters of the callsign**: `DAL1475` is `DAL`. These are not
+the two letters on a ticket, so Delta is `DAL`, not `DL`. The callsign is in every post and
+on the web page.
+
+| | Codes |
+|---|---|
+| Skipped at the start | `AAL` American, `DAL` Delta, `UAL` United, `SWA` Southwest, `JBU` JetBlue, `NKS` Spirit, `FFT` Frontier, `ASA` Alaska, `AAY` Allegiant, `MXY` Breeze, `EDV` Endeavor, `RPA` Republic, `SKW` SkyWest, `ENY` Envoy, `JIA` PSA, `PDT` Piedmont, `GJS` GoJet, `UCA` CommuteAir, `ASH` Mesa, `AWI` Air Wisconsin, `ACA` Air Canada, `JZA` Jazz, `ROU` Rouge, `WJA` WestJet, `POE` Porter |
+| Posted at the start, as they are not on the list | All others, such as `UAE` Emirates, `BAW` British Airways, `VIR` Virgin Atlantic, `DLH` Lufthansa, `AFR` Air France, `KLM` KLM, `ELY` El Al, `AIC` Air India, `AVA` Avianca, `CMP` Copa, `JSX` JSX, `FDX` FedEx, `UPS` UPS |
+
+The regional airlines fly for the big ones under their own callsigns. Endeavor (`EDV`) is
+Delta, and Republic (`RPA`) flies for American, Delta and United alike. Allowing `DAL` alone
+does not bring back the Delta Connection flights.
+
+**Post an airline that is skipped now.** Delete its code from the `airline` list in the first
+rule. To post JetBlue and Delta, this line:
+
+```text
+    "AAL", "DAL", "UAL", "SWA", "JBU",
+```
+
+becomes:
+
+```text
+    "AAL", "UAL", "SWA",
+```
+
+**Skip one more airline.** Add its code to the same list, in quotes, with a comma after it.
+To leave out FedEx and UPS, add a line before the closing `]`:
+
+```text
+    "FDX", "UPS",
+```
+
+**Post every airline except a few.** Shorten the same list to the ones you do not want, and
+put a `#` in front of every line of the second rule, or airliners without a callsign are
+still skipped. This posts everyone except Republic and Endeavor:
 
 ```toml
 [[post.rules]]
 skip = true
 military = false
-airline = ["AAL", "DAL", "UAL", "SWA", "EDV", "RPA"]
+airline = ["RPA", "EDV"]
 ```
 
-Want less? These leave out small private aircraft and helicopters too:
+**Post every airline.** Put a `#` in front of every line of the first two rules. An empty
+list, `airline = []`, is an error.
+
+**Skip an airline only some of the time.** Take it off the first list, then give it a skip
+rule of its own with one more condition. This posts Delta only when it comes closer than
+half a mile, because farther ones are skipped:
 
 ```toml
+[[post.rules]]
+skip = true
+airline = ["DAL"]
+distance_min = "0.5 mi"
+```
+
+**Post only the airlines you name.** The rules have no "everything except", but an account
+can be told to take only certain tags, and that works as an allow list. Give the airlines a
+tag:
+
+```toml
+[[post.rules]]
+tag = "#HeavyMetal"
+airline = ["UAE", "DLH", "BAW"]
+```
+
+Then list the tags the account may post, in its own section, `[bluesky]` or `[x]`. Anything
+without one of them stays off that account:
+
+```toml
+only_tagged = ["#HeavyMetal", "#Military"]
+```
+
+This is also how X gets fewer posts than Bluesky. It cannot bring back a skipped aircraft:
+an airline on the skip list is posted nowhere, even with a tag.
+
+#### More recipes
+
+Add each as a new block, next to the other `[[post.rules]]`.
+
+```toml
+# Leave out small private aircraft and helicopters.
 [[post.rules]]
 skip = true
 military = false
 category = ["light", "helicopter"]
 ```
 
-**The same aircraft again.** `repeat_after = "1 h"` under `[post]` posts each aircraft at
-most once an hour, so a helicopter going round in circles is one post and not ten. It
-counts from the last post, and a restart does not reset it. Use `"0 s"` for no limit.
+```toml
+# Leave out anything above 25,000 ft, unless it is military.
+[[post.rules]]
+skip = true
+military = false
+altitude_min = "25000 ft"
+```
 
-**Nameless signals.** Ground stations rebroadcast some aircraft under a temporary ID such as
-`~D10072`, with no name or type. The rule with `anonymous = true` leaves them out, as they are
-mostly aircraft the bot has already seen.
+```toml
+# Post nothing but military overnight.
+[[post.rules]]
+skip = true
+military = false
+hours = "23:00-07:00"
+```
+
+```toml
+# Leave out one aircraft, by its address: the six characters after the flag on the map.
+[[post.rules]]
+skip = true
+icao = ["A12345"]
+```
+
+```toml
+# A hashtag for flights going to LaGuardia.
+[[post.rules]]
+tag = "#WelcomeHome"
+destination = ["LGA"]
+```
+
+```toml
+# A hashtag for jumbo jets, whoever flies them.
+[[post.rules]]
+tag = "#Jumbo"
+type = ["B741", "B742", "B743", "B744", "B748", "A388"]
+```
+
+**The same aircraft again** is not a rule but a setting. `repeat_after = "1 h"` under
+`[post]` posts each aircraft at most once an hour, so a helicopter going round in circles is
+one post and not ten. It counts from the last post, and a restart does not reset it. Use
+`"0 s"` for no limit.
+
+#### Trying a change
+
+1. Check it for mistakes. Nothing is posted:
+
+   ```bash
+   docker compose run --rm bot check
+   ```
+
+2. See what your new rules would do with the last 20 aircraft. Nothing is posted here
+   either. The ones left out say `not posted: matches post.rules[0]`:
+
+   ```bash
+   docker compose run --rm bot compose --last 20
+   ```
+
+3. Start using it:
+
+   ```bash
+   docker compose restart
+   ```
 
 What is skipped is still logged, and shown on the web page under **Skipped**, so you can
 check you are not missing anything.
 
-| Tag | Goes on |
+If `check` complains:
+
+| It says | Usually |
 |---|---|
-| `#AirForceOne` | The two VC-25As and the 747-8 that came from Qatar, by their addresses. `icao = ["..."]` in a rule picks out any aircraft this way |
-| `#Military` | Anything the database lists as military, or with a US military address |
-| `#BizJet` | Gulfstream, Global, Challenger, Citation, Falcon, Learjet and so on, by type |
-| `#Seaplane` | Flying boats and floatplanes by type, and Caravans flown by seaplane operators |
-| `#Helicopter` | Anything that says it is one |
+| `Invalid value` | Missing quotes: `[DAL]` should be `["DAL"]`. Or `True` should be `true` |
+| `Unclosed array` | A missing comma between two items, or a missing `]` |
+| `Cannot overwrite a value` | The same keyword twice in one block. Put everything in one list |
+| `must be a list of strings` | Missing brackets: `"DAL"` should be `["DAL"]` |
+| `is not a three-letter callsign prefix` | `DL` should be `DAL` |
+| `must list at least one value` | The list is empty. Put a `#` in front of every line of the rule instead |
+| `must be an array of tables` | `[post.rules]` should have double brackets: `[[post.rules]]` |
+| `must be a string with units` | `25000` should be `"25000 ft"` |
+| `unknown key(s)` | A misspelled keyword, such as `airlines` for `airline` |
+| `needs a tag, a template, an append or skip = true` | The rule says when, but not what to do |
 
 ### The map: `[render]`
 
@@ -448,24 +667,8 @@ than 30 seconds.
 
 The full list is in [`template.py`](src/abovetustin/post/template.py).
 
-`hashtags` go on every post. Each `[[post.rules]]` adds a `tag`, swaps the `template`,
-or with `skip = true` leaves the sighting out, when its conditions hold:
-
-```toml
-[[post.rules]]
-tag = "#WelcomeHome"
-destination = ["LGA"]
-
-[[post.rules]]
-skip = true                  # ignore high overflights
-altitude_min = "25000 ft"
-```
-
-Try changes on real sightings without posting:
-
-```bash
-docker compose run --rm bot compose --last 10
-```
+`hashtags` go on every post. Rules add more of them, or change the text:
+[Choosing what to post](#choosing-what-to-post-the-rules) explains how.
 
 ### Links to tracking sites: `links`
 
@@ -710,6 +913,9 @@ Turns `UAL` into United Airlines for `${airline}` and `${operator}`.
 
 ### `[[post.rules]]`: tags, templates and skips
 
+New to these? Start with [Choosing what to post](#choosing-what-to-post-the-rules), which
+explains them with examples. This is the full list.
+
 Each `[[post.rules]]` block is one rule. A rule applies when **all** of its conditions
 hold, and a rule with no conditions always applies. Each rule then does one of these:
 
@@ -721,7 +927,7 @@ hold, and a rule with no conditions always applies. Each rule then does one of t
 | `append = "..."` | Add this sentence after the text. Every matching rule adds its own |
 
 A rule may combine `tag`, `template` and `append`, but a skip rule takes none of them.
-Rules are read from top to bottom, so put special cases before general ones.
+The order matters only for `template`, so put special cases before general ones.
 
 **Conditions.** Ranges include both ends. Leave out a setting to not check it.
 

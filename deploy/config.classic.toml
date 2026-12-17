@@ -60,7 +60,8 @@ hashtags = ["#AboveRiverdale", "#RaspberryPi", "#ADSB", "#dump1090"]
 [[post.rules]]
 # Leave out the everyday airliners. Everything else is posted: military, business
 # jets, seaplanes, helicopters, private aircraft, cargo and the rarer airlines.
-# These are the first three letters of the callsign; add or remove as you like.
+# These are the first three letters of the callsign. To post an airline, delete its code
+# from the list; to leave one out, add it. README.md, "Choosing airlines", has examples.
 skip = true
 military = false
 airline = [
