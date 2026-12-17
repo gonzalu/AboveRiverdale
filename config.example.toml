@@ -64,7 +64,8 @@ enabled = true
 # only aircraft.json, so it works with SkyAware and no tar1090. The settings
 # below that mention tar1090 do not apply to it, nor do info_panel and photos.
 # Its dot and rings are always drawn, on the grid point (see grid_deg), or on
-# the receiver itself when show_receiver = true.
+# the receiver itself when show_receiver = true. For an aircraft that would be
+# outside the image, or under the card, it zooms out just for that one.
 # style = "classic"
 # For the classic style: registrations and types from SkyAware's database, and
 # the map tiles, which are kept in cache_dir for a month.

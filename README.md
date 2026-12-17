@@ -418,7 +418,7 @@ check you are not missing anything.
 | Setting | Starter value | Meaning |
 |---|---|---|
 | `style` | `"classic"` | The 2018 look. `"tar1090"` is AboveTustin's own, and needs tar1090 |
-| `zoom` | `11` | One more is twice as close |
+| `zoom` | `11` | One more is twice as close. The map zooms out by itself for an aircraft that would not fit |
 | `width_px`, `height_px` | `816`, `720` | Image size |
 | `ring_distances` | `["1 km", "5 km", "10 km"]` | Range rings. Miles work too: `"5 mi"` |
 | `center` | `"grid"` | `"track"` fits the whole trail; `"aircraft"` centres on the aircraft |
@@ -624,7 +624,7 @@ starts them over.
 |---|---|---|---|
 | `enabled` | `true` | Both | `false` posts text only |
 | `style` | `"tar1090"` | | `"classic"` draws the 2018 dump1090 look itself. `"tar1090"` screenshots a tar1090 page |
-| `zoom` | `11` | Both | Map zoom. One more is twice as close |
+| `zoom` | `11` | Both | Map zoom. One more is twice as close. In the classic style, with `center` on `"grid"` or `"receiver"`, a sighting that would fall outside the image or under the details card is drawn zoomed out just enough to show it. The next one is back at `zoom` |
 | `width_px` | `1280` | Both | Image width |
 | `height_px` | `720` | Both | Image height |
 | `image_format` | `"jpeg"` | Both | `"jpeg"` or `"png"`. Bluesky refuses images over 1,000,000 bytes, which a PNG often is |

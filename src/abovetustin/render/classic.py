@@ -51,6 +51,12 @@ MAX_TRAIL_POINTS = 4000
 #: Below this climb or descent rate the altitude gets no arrow.
 LEVEL_M_PER_S = units.m_per_s_from_ft_per_min(250)
 
+#: The sighted aircraft is kept this far inside the edges of the image, ...
+EDGE_PX = 40
+#: ... and out of the corner the details card covers (its right and bottom edges,
+#: with its heading on two lines, and half an aircraft to spare).
+CARD_CORNER_PX = (420, 200)
+
 #: Hue by altitude in feet, interpolated: orange low, green, blue, magenta high.
 _HUES = ((2_000, 20), (10_000, 140), (40_000, 300))
 
@@ -228,7 +234,8 @@ class ClassicRenderer:
         return self.database.lookup(aircraft.hex)
 
     def _frame(self, plane: _Plane, position: LatLonDeg) -> tuple[int, LatLonDeg]:
-        """Zoom and centre for ``config.center``."""
+        """Zoom and centre for ``config.center``. Centred on the site, the map
+        zooms out for an aircraft it would otherwise miss."""
         zoom = self.config.zoom
         if self.config.center == "aircraft":
             return zoom, position
@@ -246,7 +253,30 @@ class ClassicRenderer:
                     break
                 zoom -= 1
             return zoom, ((south + north) / 2, (west + east) / 2)
+        while zoom > 1 and not self._in_view(plane, position, zoom):
+            zoom -= 1
         return zoom, self.site
+
+    def _in_view(self, plane: _Plane, position: LatLonDeg, zoom: int) -> bool:
+        """Whether an image centred on the site shows the closest approach, and
+        the aircraft where it is drawn, clear of the card."""
+        middle = world_px(self.site, zoom)
+        half_width, half_height = self.config.width_px / 2, self.config.height_px / 2
+        # In a small image the card covers the middle too, and no zoom gets clear of it.
+        dodge_card = half_width >= CARD_CORNER_PX[0] or half_height >= CARD_CORNER_PX[1]
+        latest = (plane.latest.lat_deg, plane.latest.lon_deg)
+        for where in (position, latest):
+            x, y = world_px(where, zoom)
+            left = x - middle[0] + half_width
+            top = y - middle[1] + half_height
+            if not (
+                EDGE_PX <= left <= self.config.width_px - EDGE_PX
+                and EDGE_PX <= top <= self.config.height_px - EDGE_PX
+            ):
+                return False
+            if dodge_card and left < CARD_CORNER_PX[0] and top < CARD_CORNER_PX[1]:
+                return False
+        return True
 
     def _tiles_html(self, origin: PointPx, zoom: int) -> str:
         """The base map. A tile that cannot be had leaves a grey square; when

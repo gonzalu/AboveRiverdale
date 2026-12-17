@@ -153,6 +153,40 @@ class TestMap:
         drawn(r, [sample(0, lat_deg=32.5)], [sample(5, lat_deg=34.5)])
         assert all(int(n.split("/")[1]) < 11 for n in cache.names if n.startswith("tiles/"))
 
+    @pytest.mark.parametrize(
+        ("lat_deg", "lon_deg", "zoom"),
+        [
+            (33.75, -117.83, 11),  # overhead: the configured zoom
+            (33.70, -117.50, 10),  # 17 miles east, off the edge
+            (33.98, -117.70, 10),  # 20 miles north-northeast, off the top
+            (33.98, -117.80, 9),  # due north, where one step would leave it on the card's edge
+            (33.85, -117.95, 10),  # in the frame, but under the card
+            (33.70, -116.50, 8),  # 75 miles east
+        ],
+    )
+    def test_zooms_out_for_an_aircraft_outside_the_frame(self, lat_deg, lon_deg, zoom):
+        r = renderer()
+        here = sample(lat_deg=lat_deg, lon_deg=lon_deg)
+        r.observe([here], here.observed_at)
+        assert r._frame(r._planes[here.hex], (lat_deg, lon_deg)) == (zoom, r.site)
+
+    def test_only_the_sighted_aircraft_counts(self):
+        r = renderer()
+        far = sample(hex_code="c00001", lon_deg=-116.5)
+        drawn(r, [sample(), far])
+        assert all(n.startswith("tiles/11/") for n in r.cache.names if n.startswith("tiles/"))
+
+    def test_a_small_image_does_not_zoom_out_to_the_world(self):
+        r = ClassicRenderer(
+            RenderConfig(url="", width_px=400, height_px=300),
+            ClassicConfig(cache_dir=Path("unused")),
+            RECEIVER,
+            cache=FakeCache(),
+        )
+        here = sample()
+        r.observe([here], here.observed_at)
+        assert r._frame(r._planes[here.hex], (33.75, -117.83))[0] == 11
+
 
 @pytest.mark.parametrize(
     ("altitude_m", "on_ground", "expected"),
