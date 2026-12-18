@@ -764,12 +764,13 @@ The full list is in [`template.py`](src/abovetustin/post/template.py).
 `hashtags` go on every post. Rules add more of them, or change the text:
 [Choosing what to post](#choosing-what-to-post-the-rules) explains how.
 
-### Links to tracking sites: `links`
+### Links to tracking and photo sites: `links`
 
-Posts can end with a line of links that open the aircraft on flight-tracking sites:
+Posts can end with a line of links that open the aircraft on flight-tracking sites, or
+photos of it:
 
 > DAL869 LGA-DFW: 0.8mi away @ 4275ft ... #ADSB #dump1090<br>
-> adsb.fi · adsb.lol · airplanes.live · FlightAware · Flightradar24
+> adsb.fi · adsb.lol · airplanes.live · FlightAware · Flightradar24 · jp.net · a.net
 
 The starter settings have no `links` line, so posts have no links. To add them, put a
 `links` line under `[post]`, with the sites you want **in square brackets**, each in
@@ -787,11 +788,19 @@ links = ["adsb.fi", "flightradar24"]
 | `"airplanes.live"` | The same on airplanes.live |
 | `"flightaware"` | The flight on FlightAware, by its callsign |
 | `"flightradar24"` | The flight on Flightradar24, by its callsign |
+| `"jetphotos"` | Photos of this aircraft on JetPhotos, the newest first. Shown as `jp.net` |
+| `"airliners.net"` | The same on Airliners.net. Shown as `a.net` |
 
-- **Any mix of them works**: one, a few or all five, each listed once.
+- **Any mix of them works**: one, a few or all seven, each listed once.
 - **The order is up to you.** It is just the order they appear in on the post.
 - Aircraft that sent no callsign get no FlightAware or Flightradar24 link, and aircraft
   with a temporary ID such as `~D10072` get no links at all.
+- The photo links need a registration, which the aircraft database usually knows. Some
+  aircraft have no photos there yet, and then the page is empty.
+- On Bluesky, tapping a link first shows where it goes and asks. The app does that for
+  any link whose text isn't the site's full address. For `jp.net` and `a.net`, as for
+  `adsb.fi`, it says "Potentially misleading link". They are safe.
+- X and Threads write the addresses out, after the names JetPhotos and Airliners.
 - The links say nothing about where your receiver is.
 - On Bluesky, room is kept for the links first, so on a long post some hashtags may be
   left off to fit the 300 characters.
@@ -1025,7 +1034,7 @@ Turns `UAL` into United Airlines for `${airline}` and `${operator}`.
 |---|---|---|
 | `template` | `"#${flight} : ${dist_mi} mi away @ ${alt_ft} ft and ${el}° frm hrzn, heading ${heading} @ ${speed_mph}mi/h ${time}."` | The post, with `${...}` filled in. The [variables](#template-variables) are listed below |
 | `hashtags` | None | Added to every post after any rule tags, as long as they fit |
-| `links` | Not in the file: no links | A list of tracking sites to link under the text, in brackets, in the order you want them: any of `"adsb.fi"`, `"adsb.lol"`, `"airplanes.live"`, `"flightaware"`, `"flightradar24"`. See [Links to tracking sites](#links-to-tracking-sites-links) |
+| `links` | Not in the file: no links | A list of sites to link under the text, in brackets, in the order you want them: any of `"adsb.fi"`, `"adsb.lol"`, `"airplanes.live"`, `"flightaware"`, `"flightradar24"`, and for photos `"jetphotos"`, `"airliners.net"`. See [Links to tracking and photo sites](#links-to-tracking-and-photo-sites-links) |
 | `photo` | `"none"` | A planespotters.net photo of the aircraft as a second image: `"after"` the map or `"before"` it. Needs `[render] operator_contact` |
 | `repeat_after` | `"0 s"` (no limit) | Post each aircraft at most once in this time. It counts from the last post and survives restarts |
 | `timezone` | The computer's | Clock for `${time}`, `${date}` and the `hours` and `weekdays` conditions, as an IANA name like `"America/New_York"` |

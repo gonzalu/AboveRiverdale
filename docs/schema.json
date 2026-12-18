@@ -435,7 +435,7 @@
    "links": {
     "type": "list",
     "default": "Not in the file: no links",
-    "help": "A list of tracking sites to link under the text, in brackets, in the order you want them: any of `\"adsb.fi\"`, `\"adsb.lol\"`, `\"airplanes.live\"`, `\"flightaware\"`, `\"flightradar24\"`. See Links to tracking sites"
+    "help": "A list of sites to link under the text, in brackets, in the order you want them: any of `\"adsb.fi\"`, `\"adsb.lol\"`, `\"airplanes.live\"`, `\"flightaware\"`, `\"flightradar24\"`, and for photos `\"jetphotos\"`, `\"airliners.net\"`. See Links to tracking and photo sites"
    },
    "photo": {
     "type": "choice",
@@ -865,6 +865,8 @@
   "adsb.lol",
   "airplanes.live",
   "flightaware",
-  "flightradar24"
+  "flightradar24",
+  "jetphotos",
+  "airliners.net"
  ]
 }

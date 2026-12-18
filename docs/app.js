@@ -369,6 +369,12 @@ function accountsPage() {
 
 const SAMPLE = { flight: "DAL1475", icao: "A6B47C", registration: "N531DN", type: "A359", desc: "Airbus A-350-900", owner: "Delta Air Lines", airline: "Delta Air Lines", operator: "Delta Air Lines", special: "Delta Team USA livery", year: "2024", category: "heavy", dist_mi: "0.6", dist_km: "1.0", dist_nm: "0.5", alt_ft: "3725", alt_ft_comma: "3,725", alt_m: "1135", alt_m_comma: "1,135", el: "49.8", az: "120", heading: "N", track: "12", speed_mph: "288", speed_kmph: "463", speed_kts: "250", vert_rate_ftpm: "+1200", vert_rate_mpm: "+366", squawk: "1315", rssi: "-12.3", time: "08:54:05", date: "2026-12-18", route: "JFK-ATL", route_full: "JFK-ATL", origin: "JFK", dest: "ATL", origin_icao: "KJFK", dest_icao: "KATL", origin_city: "New York", dest_city: "Atlanta", route_source: "adsb.im", seen: "3", seen_before: "2", seen_ordinal: "3rd", desc_raw: "AIRBUS A-350-900", owner_raw: "DELTA AIR LINES INC", id: "20261218T135405Z_a6b47c" };
 
+const LINKS = {
+  "adsb.fi": ["adsb.fi", "Its trail for the day"], "adsb.lol": ["adsb.lol", "Its trail for the day"], "airplanes.live": ["airplanes.live", "Its trail for the day"],
+  flightaware: ["FlightAware", "The flight, by callsign"], flightradar24: ["Flightradar24", "The flight, by callsign"],
+  jetphotos: ["JetPhotos", "Photos of it. Shown as jp.net on Bluesky"], "airliners.net": ["Airliners.net", "Photos of it. Shown as a.net on Bluesky"],
+};
+
 function textPage() {
   const sample = el("div.sample");
   const template = el("textarea", { id: "template", rows: "3", spellcheck: "false", value: doc.get("post", "template") ?? schema.settings.post.template.default.replace(/^"|"$/g, "") });
@@ -391,13 +397,13 @@ function textPage() {
     heading("Post text", "What each post says. Rules can add to it or replace it, for example when the route is known."),
     panel("The sentence", null, el("div.field", {}, el("label", { for: "template" }, "Text"), template), el("div.inline", {}, add), el("div.field", {}, el("strong", {}, "Example"), sample)),
     panel(null, null, hashtags, el("div.row", {}, field("Time zone of the post", "post", "timezone", null, { short: "America/New_York" }))),
-    panel("Links to tracking sites", "Added under the text on Bluesky and Threads. X has a switch of its own, because links cost more there.",
-      el("div.ticks", {}, schema.links.map((l) => tick(l, (doc.get("post", "links") ?? []).includes(l), (on) => {
+    panel("Links to tracking and photo sites", "Added under the text on Bluesky and Threads, in the order you tick them. X has a switch of its own, because links cost more there.",
+      el("div.ticks", {}, schema.links.map((l) => tick(LINKS[l]?.[0] ?? l, (doc.get("post", "links") ?? []).includes(l), (on) => {
         const now = doc.get("post", "links") ?? [];
         const next = on ? [...now, l] : now.filter((x) => x !== l);
         put("post", "links", next.length ? next : undefined);
         changed();
-      })))),
+      }, { note: LINKS[l]?.[1] })))),
   ];
 }
 

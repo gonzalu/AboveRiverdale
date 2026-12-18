@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 from abovetustin.aircraft import Aircraft
+from abovetustin.post import threads, x
 from abovetustin.post.links import SITES, Link, tracking_links
 from abovetustin.tracker import Sighting
 
@@ -53,6 +54,27 @@ def test_callsign_sites_need_a_callsign():
     assert [k.label for k in tracking_links(no_call, ("flightaware", "adsb.fi"))] == ["adsb.fi"]
 
 
+def test_photo_sites_need_a_registration():
+    sites = ("jetphotos", "airliners.net")
+    seen = replace(SIGHTING, closest=replace(CLOSEST, registration="99-0003"))
+    links = tracking_links(seen, sites)
+    assert [(k.label, k.url) for k in links] == [
+        ("jp.net", "https://www.jetphotos.com/registration/99-0003"),
+        ("a.net", "https://www.airliners.net/search?registrationActual=99-0003"),
+    ]
+    assert tracking_links(SIGHTING, sites) == []
+
+
+def test_short_labels_are_not_written_out_where_they_would_become_links():
+    seen = replace(SIGHTING, closest=replace(CLOSEST, registration="N1"))
+    photos, search, fi = tracking_links(seen, ("jetphotos", "airliners.net", "adsb.fi"))
+    assert photos.line == "JetPhotos: https://www.jetphotos.com/registration/N1"
+    assert search.line.startswith("Airliners: https://")
+    assert fi.line == f"adsb.fi: {fi.url}"
+    assert threads.footer([photos]) == x.footer([photos]) == f"\n{photos.line}"
+    assert x.footer_length([photos]) == len("\nJetPhotos: ") + x.URL_LENGTH
+
+
 def test_order_is_the_configs_and_nothing_without_sites():
     labels = [k.label for k in tracking_links(SIGHTING, ("flightaware", "adsb.fi"))]
     assert labels == ["FlightAware", "adsb.fi"]
@@ -67,5 +89,5 @@ def test_anonymous_aircraft_get_no_links():
 def test_every_site_has_a_label_and_the_url_is_absolute():
     for name, (label, build) in SITES.items():
         assert label and name
-        url = build(CLOSEST)
+        url = build(replace(CLOSEST, registration="N1"))
         assert url is not None and url.startswith("https://")

@@ -161,12 +161,12 @@ class TokenStore:
 
 def footer(links: list[Link]) -> str:
     """The links under the text, one per line, each with its label."""
-    return "".join(f"\n{link.label}: {link.url}" for link in links)
+    return "".join(f"\n{link.line}" for link in links)
 
 
 def footer_length(links: list[Link]) -> int:
     """How much of the 280 characters the footer takes, as X counts it."""
-    return sum(len(f"\n{link.label}: ") + URL_LENGTH for link in links)
+    return sum(len(f"\n{link.line}") - len(link.url) + URL_LENGTH for link in links)
 
 
 def post_links(post: Post, post_config: PostConfig, links: bool) -> list[Link]:

@@ -163,7 +163,7 @@ Transport = Callable[[str, str, dict[str, str], float], dict]
 
 def footer(links: Sequence[Link]) -> str:
     """The links under the text, one per line, each with its label."""
-    return "".join(f"\n{link.label}: {link.url}" for link in links)
+    return "".join(f"\n{link.line}" for link in links)
 
 
 def footer_length(links: Sequence[Link]) -> int:
