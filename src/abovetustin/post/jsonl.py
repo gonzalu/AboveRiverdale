@@ -24,8 +24,9 @@ from abovetustin.tracker import Sighting
 #: rule) and ``seen``; an older record has neither, and ``post.seen`` judges
 #: it by the current skip rules. 4 added ``id`` and ``posts``, the manifest
 #: of where the sighting went (see :data:`abovetustin.post.Manifest`); an
-#: older record's id is still derivable, its manifest is unknown.
-SCHEMA_VERSION = 4
+#: older record's id is still derivable, its manifest is unknown. 5 added
+#: ``special`` and ``special_group`` to the aircraft.
+SCHEMA_VERSION = 5
 
 
 def record(

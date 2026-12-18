@@ -48,6 +48,10 @@ class Aircraft:
     #: ADS-B emitter category the aircraft broadcasts, ``A0`` to ``D7``:
     #: A1 light, A3 large, A5 heavy, A7 rotorcraft, B1 glider and so on.
     category: str | None = None
+    #: Who or what makes it special, for an aircraft on one of the special lists,
+    #: and the list's group for it; see ``source.specials``.
+    special: str | None = None
+    special_group: str | None = None
 
     @property
     def is_anonymous(self) -> bool:

@@ -29,7 +29,7 @@ import logging
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from abovetustin.post import HostedImage, Manifest, Post
 from abovetustin.post.links import Link, tracking_links
@@ -64,6 +64,8 @@ class BlueskyConfig:
     service: str = "https://bsky.social"
     #: Post only sightings that matched a rule with one of these tags; empty means all.
     only_tagged: frozenset[str] = frozenset()
+    #: Never post one that matched a rule with one of these, whatever else it matched.
+    never_tagged: frozenset[str] = frozenset()
     #: The collection each posted sighting's record goes to; None writes none.
     manifest_collection: str | None = None
 
@@ -162,8 +164,9 @@ class BlueskyPoster:
         the tags this account is limited to, and nothing was sent."""
         if post.skipped_by is not None:
             return None
-        if not tagged_for(post, self.post_config, self.config.only_tagged):
-            log.debug("not posted to Bluesky: no tag in %s", sorted(self.config.only_tagged))
+        unwanted = not_wanted(post, self.post_config, self.config)
+        if unwanted is not None:
+            log.debug("not posted to Bluesky: %s", unwanted)
             return None
         if self._client is None:
             self.login()
@@ -231,12 +234,24 @@ class BlueskyPoster:
         return str(getattr(created, "uri", ""))
 
 
-def tagged_for(post: Post, post_config: PostConfig, only_tagged: frozenset[str]) -> bool:
-    """Whether the post matched a rule with one of ``only_tagged``; true when
-    the set is empty, meaning the account takes every post."""
-    if not only_tagged:
-        return True
-    return bool(only_tagged & set(matched_tags(post.sighting, post_config)))
+class TagFilter(Protocol):
+    """The part of an account's config that says which tags it posts."""
+
+    @property
+    def only_tagged(self) -> frozenset[str]: ...
+    @property
+    def never_tagged(self) -> frozenset[str]: ...
+
+
+def not_wanted(post: Post, post_config: PostConfig, account: TagFilter) -> str | None:
+    """Why the account does not take this post, going by the tags of the rules
+    it matched, or None when it does."""
+    tags = set(matched_tags(post.sighting, post_config))
+    if never := sorted(account.never_tagged & tags):
+        return f"{', '.join(never)} in never_tagged"
+    if account.only_tagged and not account.only_tagged & tags:
+        return "no tag in only_tagged"
+    return None
 
 
 def _ratio(width_px: int | None, height_px: int | None) -> Any:

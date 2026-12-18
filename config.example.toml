@@ -43,10 +43,24 @@ elevation_alarm_deg = 50
 # A distance of their own for military aircraft in the air. Needs the aircraft
 # database, the receiver's or [aircraft_db]. Default: the same as the rest.
 # military_distance_alarm = "10 mi"
+# And one for the special aircraft of [specials], also only in the air.
+# special_distance_alarm = "10 mi"
 # Consecutive polls out of the zone before the sighting is posted.
 wait_updates = 4
 # A position older than this counts as the aircraft being gone.
 max_position_age = "30 s"
+
+# [specials]
+# Know special aircraft: foreign governments and militaries, famous owners,
+# company jets, airliners in a special livery, and any of your own. Two lists
+# are downloaded when the bot starts. Rules can ask for them with special and
+# special_group, and templates can say ${special}; the README has the groups
+# and the rest of the settings.
+# groups = ["government", "foreign_military", "famous", "brands", "liveries", "unusual"]
+# exclude = ["N12345"]
+# [[specials.aircraft]]
+# registration = "N54321"
+# name = "The neighbour's Cessna"
 
 [log]
 # Every sighting is appended here as one JSON line, whether or not it is posted,
@@ -490,6 +504,9 @@ append = "${seen_ordinal} sighting."
 # links = false
 # alt_text = true
 # only_tagged = ["#Military", "#Helicopter", "#Vintage"]
+# never_tagged wins over it. X has suspended accounts that followed famous
+# people's jets. The other accounts take it too.
+# never_tagged = ["#Famous"]
 # template = "..."
 # hashtags = ["#avgeek"]
 # [[x.rules]]

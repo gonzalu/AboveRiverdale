@@ -44,6 +44,7 @@ from abovetustin.source.routes import (
     RouteApiSource,
     StandingDataSource,
 )
+from abovetustin.source.specials import Specials
 from abovetustin.tracker import Sighting, Tracker
 from abovetustin.web import Live, Page, serve
 
@@ -285,12 +286,17 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     receivers = _receivers(cfg)
     airframes = None if cfg.airframes is None else AirframeDatabase.load(cfg.airframes)
+    specials = None if cfg.specials is None else Specials.load(cfg.specials)
+    if specials is not None:
+        log.info("special aircraft: %d on the lists", len(specials))
     live = Live(mode, receivers.status, dry_run=args.dry_run)
 
     def fetch() -> readsb.Snapshot:
         snapshot = receivers()
         if airframes is not None:
             snapshot = replace(snapshot, aircraft=tuple(map(airframes.fill, snapshot.aircraft)))
+        if specials is not None:  # after the database, which knows the registrations
+            snapshot = replace(snapshot, aircraft=tuple(map(specials.fill, snapshot.aircraft)))
         live.polled_at, live.aircraft = snapshot.observed_at, snapshot.aircraft
         return snapshot
 
@@ -497,6 +503,8 @@ def _check(cfg: config_module.Config, verbose: bool = False) -> int:
             log.error("aircraft database: none at %s", cfg.airframes.path)
             return 1
         log.info("aircraft database: %d aircraft", len(airframes))
+    if cfg.specials is not None:
+        log.info("special aircraft: %d on the lists", len(Specials.load(cfg.specials)))
     # readsb omits dbFlags when zero, so its presence proves nothing; the
     # registration and type fields come from the same database and are common.
     has_database = any(a.registration or a.aircraft_type for a in snapshot.aircraft)
@@ -673,15 +681,20 @@ def _compose(cfg: config_module.Config, last: int) -> int:
         print(f"no sighting log at {cfg.log_path}", file=sys.stderr)
         return 1
     records = list(read(cfg.log_path))[-last:]
+    # Mark the specials by today's lists, for sightings logged before they were on one.
+    specials = None if cfg.specials is None else Specials.load(cfg.specials)
     for sighting, image_name in records:
+        if specials is not None:
+            sighting = replace(sighting, closest=specials.fill(sighting.closest))
         post = Post(sighting)
         links = tracking_links(sighting, cfg.bluesky_post.links)
         text = compose(sighting, cfg.bluesky_post, MAX_LENGTH - footer_length(links))
         reason = skipped_by(sighting, cfg.post)
         note = "" if reason is None else f", not posted: matches {reason}"
         if reason is None and cfg.bluesky is not None:
-            if not bluesky_module.tagged_for(post, cfg.bluesky_post, cfg.bluesky.only_tagged):
-                note = ", not posted to Bluesky: no tag in only_tagged"
+            unwanted = bluesky_module.not_wanted(post, cfg.bluesky_post, cfg.bluesky)
+            if unwanted is not None:
+                note = f", not posted to Bluesky: {unwanted}"
         linked = "".join(f", {link.label}: {link.url}" for link in links)
         print(f"{text}\n    [{len(text)} chars, image: {image_name or 'none'}{linked}{note}]")
         if cfg.threads is not None and cfg.threads_post != cfg.bluesky_post:
@@ -689,19 +702,17 @@ def _compose(cfg: config_module.Config, last: int) -> int:
             text = threads_module.compose_text(post, cfg.threads_post)
             tag = poster.topic_tag_for(post, text)
             note = ""
-            if reason is None and not bluesky_module.tagged_for(
-                post, cfg.threads_post, cfg.threads.only_tagged
-            ):
-                note = ", not posted to Threads: no tag in only_tagged"
+            unwanted = bluesky_module.not_wanted(post, cfg.threads_post, cfg.threads)
+            if reason is None and unwanted is not None:
+                note = f", not posted to Threads: {unwanted}"
             shown = text.replace("\n", "\n    ")
             print(f"    threads: {shown}\n    [{len(text)} chars, topic: {tag or 'none'}{note}]")
         if cfg.x is not None:
             x_text = x_module.compose_text(post, cfg.x_post, cfg.x.links)
             note = ""
-            if reason is None and not bluesky_module.tagged_for(
-                post, cfg.x_post, cfg.x.only_tagged
-            ):
-                note = ", not posted to X: no tag in only_tagged"
+            unwanted = bluesky_module.not_wanted(post, cfg.x_post, cfg.x)
+            if reason is None and unwanted is not None:
+                note = f", not posted to X: {unwanted}"
             if x_text != text or note:
                 shown = x_text.replace("\n", "\n    ")
                 print(f"    x: {shown}\n    [{len(x_text)} chars{note}]")

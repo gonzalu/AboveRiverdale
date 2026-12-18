@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>AboveRiverdale settings editor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c.9 0 1.5 1.3 1.5 3v4.2l8 4.8v2l-8-2.4v4.6l2.3 1.8V21L12 20l-3.800 1v-1l2.300-1.800v-4.600l-8 2.400v-2l8-4.800V5c0-1.700.600-3 1.500-3z"/></svg><h1>AboveRiverdale <span>settings editor</span></h1></div>
+  <div class="actions" id="actions" hidden>
+    <button type="button" id="problems" class="status"></button>
+    <button type="button" id="copy">Copy</button>
+    <button type="button" id="download" class="primary">Download config.toml</button>
+    <button type="button" id="close">Close file</button>
+  </div>
+</header>
+<main id="start" class="start">
+  <h2>Choose which aircraft your bot posts</h2>
+  <p class="lede">Open your <code>config.toml</code>, or make a new one. Tick what you want, then download the result.</p>
+  <label class="drop" id="drop">
+    <input type="file" id="file" accept=".toml,.txt,text/plain">
+    <strong>Drop your config.toml here</strong>
+    <span>or click to choose it</span>
+  </label>
+  <div class="ways">
+    <button type="button" id="fresh" class="primary">Start from scratch</button>
+    <button type="button" id="pasteOpen">Paste it as text</button>
+  </div>
+  <div id="pasteBox" hidden>
+    <label for="paste">The contents of your config.toml</label>
+    <textarea id="paste" rows="12" spellcheck="false" autocomplete="off"></textarea>
+    <button type="button" id="pasteGo" class="primary">Open this</button>
+  </div>
+  <p class="error" id="startError" role="alert" hidden></p>
+  <p class="private">Your file stays on this computer. It holds your location and account keys, so this page never sends it anywhere and forgets it when you close the tab. <a href="https://github.com/gonzalu/AboveRiverdale">See the code and the guide</a></p>
+</main>
+<div id="editor" class="editor" hidden>
+  <nav id="nav" aria-label="Settings pages"></nav>
+  <main id="page" tabindex="-1"></main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript><p class="error">This page needs JavaScript. It runs entirely in your browser.</p></noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

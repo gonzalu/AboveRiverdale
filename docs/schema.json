@@ -1,0 +1,870 @@
+{
+ "settings": {
+  "receiver": {
+   "latitude_deg": {
+    "type": "number",
+    "default": "Required",
+    "help": "Where the antenna is, in decimal degrees. North is positive"
+   },
+   "longitude_deg": {
+    "type": "number",
+    "default": "Required",
+    "help": "West is negative: New York is about `-73.9`"
+   }
+  },
+  "source": {
+   "url": {
+    "type": "text",
+    "default": "\"http://localhost/tar1090/data/aircraft.json\"",
+    "help": "One receiver's `aircraft.json`"
+   },
+   "urls": {
+    "type": "list",
+    "default": "",
+    "help": "Several receivers, read as one. Use `url` or `urls`, not both. Each may be listed only once"
+   },
+   "poll_interval": {
+    "type": "time",
+    "default": "\"1 s\"",
+    "help": "How often the receivers are read"
+   },
+   "timeout": {
+    "type": "time",
+    "default": "\"10 s\"",
+    "help": "How long to wait for a receiver before counting it as down"
+   }
+  },
+  "tracker": {
+   "distance_alarm": {
+    "type": "distance",
+    "default": "Required",
+    "help": "The zone's radius"
+   },
+   "elevation_alarm_deg": {
+    "type": "number",
+    "default": "Required",
+    "help": "Or anything higher above the horizon than this, however far"
+   },
+   "military_distance_alarm": {
+    "type": "distance",
+    "default": "Same as distance_alarm",
+    "help": "A larger radius for military aircraft in the air. Parked ones are ignored. Needs `[aircraft_db]`, or a receiver that knows which aircraft are military"
+   },
+   "special_distance_alarm": {
+    "type": "distance",
+    "default": "Same as distance_alarm",
+    "help": "A larger radius for the aircraft on the `[specials]` lists, in the air"
+   },
+   "wait_updates": {
+    "type": "integer",
+    "default": "4",
+    "help": "Readings out of the zone before the sighting is complete. With `poll_interval = \"1 s\"`, that is 4 seconds"
+   },
+   "max_position_age": {
+    "type": "time",
+    "default": "\"30 s\"",
+    "help": "A position older than this counts as gone, so an aircraft that fades out inside the zone is still posted"
+   }
+  },
+  "aircraft_db": {
+   "enabled": {
+    "type": "switch",
+    "default": "true",
+    "help": "`false` keeps the section but turns it off"
+   },
+   "url": {
+    "type": "text",
+    "default": "The tar1090-db aircraft.csv.gz on GitHub",
+    "help": "Where to download it"
+   },
+   "path": {
+    "type": "text",
+    "default": "DATA/aircraft.sqlite",
+    "help": "Where the copy is kept"
+   },
+   "refresh": {
+    "type": "time",
+    "default": "\"30 d\"",
+    "help": "A copy older than this is replaced when the bot starts"
+   },
+   "timeout": {
+    "type": "time",
+    "default": "\"2 min\"",
+    "help": "Longest the download may take"
+   }
+  },
+  "specials": {
+   "enabled": {
+    "type": "switch",
+    "default": "true",
+    "help": "`false` keeps the section but turns it off"
+   },
+   "groups": {
+    "type": "list",
+    "default": "[\"government\", \"foreign_military\", \"famous\", \"brands\", \"liveries\", \"unusual\"]",
+    "help": "Which groups count"
+   },
+   "exclude": {
+    "type": "list",
+    "default": "None",
+    "help": "Registrations or addresses that never count"
+   },
+   "refresh": {
+    "type": "time",
+    "default": "\"1 d\"",
+    "help": "Copies older than this are replaced when the bot starts"
+   },
+   "url": {
+    "type": "text",
+    "default": "plane-alert-db's CSV on GitHub",
+    "help": "Where to download the main list"
+   },
+   "liveries_url": {
+    "type": "text",
+    "default": "docs/liveries.csv of this repository",
+    "help": "Where to download the liveries"
+   },
+   "path": {
+    "type": "text",
+    "default": "DATA/specials.csv",
+    "help": "Where the main list is kept"
+   },
+   "liveries_path": {
+    "type": "text",
+    "default": "DATA/liveries.csv",
+    "help": "Where the liveries are kept"
+   },
+   "timeout": {
+    "type": "time",
+    "default": "\"60 s\"",
+    "help": "Longest each download may take"
+   }
+  },
+  "web": {
+   "enabled": {
+    "type": "switch",
+    "default": "true",
+    "help": "`false` keeps the section but turns it off"
+   },
+   "host": {
+    "type": "text",
+    "default": "\"0.0.0.0\"",
+    "help": "The address it listens on: `\"0.0.0.0\"` is every network, `\"127.0.0.1\"` only this computer"
+   },
+   "port": {
+    "type": "integer",
+    "default": "8095",
+    "help": "The port inside the container. In Docker, change the outside one with `WEB_PORT` in `.env`"
+   }
+  },
+  "log": {
+   "path": {
+    "type": "text",
+    "default": "DATA/sightings.jsonl",
+    "help": "Every sighting, posted or skipped, one JSON line each, with where it was posted"
+   }
+  },
+  "render": {
+   "enabled": {
+    "type": "switch",
+    "default": "true",
+    "help": "`false` posts text only"
+   },
+   "style": {
+    "type": "choice",
+    "default": "\"tar1090\"",
+    "help": "`\"classic\"` draws the 2018 dump1090 look itself. `\"tar1090\"` screenshots a tar1090 page",
+    "choices": [
+     "classic",
+     "tar1090"
+    ]
+   },
+   "zoom": {
+    "type": "integer",
+    "default": "11",
+    "help": "Map zoom. One more is twice as close. In the classic style, with `center` on `\"grid\"` or `\"receiver\"`, a sighting that would fall outside the image or under the details card is drawn zoomed out just enough to show it. The next one is back at `zoom`"
+   },
+   "width_px": {
+    "type": "integer",
+    "default": "1280",
+    "help": "Image width"
+   },
+   "height_px": {
+    "type": "integer",
+    "default": "720",
+    "help": "Image height"
+   },
+   "image_format": {
+    "type": "choice",
+    "default": "\"jpeg\"",
+    "help": "`\"jpeg\"` or `\"png\"`. Bluesky refuses images over 1,000,000 bytes, which a PNG often is",
+    "choices": [
+     "jpeg",
+     "png"
+    ]
+   },
+   "jpeg_quality": {
+    "type": "integer",
+    "default": "85",
+    "help": "1 to 100"
+   },
+   "center": {
+    "type": "choice",
+    "default": "\"grid\"",
+    "help": "`\"grid\"`: your position moved to the nearest point of a grid, so the posts don't all point at your home. `\"receiver\"`: your exact position. `\"aircraft\"`: the aircraft at its closest. `\"track\"`: the whole trail, zoomed in no further than `zoom`",
+    "choices": [
+     "grid",
+     "receiver",
+     "aircraft",
+     "track"
+    ]
+   },
+   "grid_deg": {
+    "type": "number",
+    "default": "0.1",
+    "help": "The grid's spacing in degrees. `0.1` is about 11 km north to south"
+   },
+   "show_receiver": {
+    "type": "switch",
+    "default": "false",
+    "help": "`true` draws your exact position. With `false`, tar1090 draws no dot or rings, and the classic style puts them on the grid point"
+   },
+   "ring_distances": {
+    "type": "list",
+    "default": "[\"1 mi\", \"2 mi\", \"5 mi\"]",
+    "help": "The range rings"
+   },
+   "image_dir": {
+    "type": "text",
+    "default": "DATA/images",
+    "help": "Where the images are kept. The web page shows them from here"
+   },
+   "tile_url": {
+    "type": "text",
+    "default": "OpenStreetMap",
+    "help": "Map tiles, as `{z}/{x}/{y}`"
+   },
+   "attribution": {
+    "type": "text",
+    "default": "\"© OpenStreetMap contributors\"",
+    "help": "Credit printed on the map. Change it with `tile_url`"
+   },
+   "cache_dir": {
+    "type": "text",
+    "default": "DATA/map-cache",
+    "help": "Downloaded tiles, kept for a month"
+   },
+   "aircraft_db_url": {
+    "type": "text",
+    "default": "None",
+    "help": "SkyAware's database, such as `\"http://YOUR-PI/skyaware/db/\"`, for registrations and types on the card"
+   },
+   "url": {
+    "type": "text",
+    "default": "\"http://localhost/tar1090/\"",
+    "help": "The tar1090 page to screenshot"
+   },
+   "info_panel": {
+    "type": "switch",
+    "default": "false",
+    "help": "Keep tar1090's panel with registration, route and photo"
+   },
+   "photo_source": {
+    "type": "choice",
+    "default": "\"planespotting\"",
+    "help": "The panel's photo: `\"planespotting\"` (mostly Europe, no setup), `\"planespotters\"` (worldwide, needs `operator_contact`) or `\"none\"`",
+    "choices": [
+     "planespotting",
+     "planespotters",
+     "none"
+    ]
+   },
+   "photo_wait": {
+    "type": "time",
+    "default": "\"8 s\"",
+    "help": "How long to wait for the panel's photo"
+   },
+   "operator_contact": {
+    "type": "text",
+    "default": "None",
+    "help": "Your URL or email, which planespotters.net requires. Needed for `photo_source = \"planespotters\"` and for `[post] photo`"
+   },
+   "labels_selected_only": {
+    "type": "switch",
+    "default": "false",
+    "help": "With labels on, label only the sighted aircraft"
+   },
+   "browser_channel": {
+    "type": "text",
+    "default": "\"chrome\"",
+    "help": "`\"\"` for the Chromium that Docker has, `\"chrome\"` or `\"msedge\"` for an installed one"
+   },
+   "reload_after": {
+    "type": "time",
+    "default": "\"1 h\"",
+    "help": "Reopen the page this often while idle, to keep its memory down"
+   }
+  },
+  "routes": {
+   "enabled": {
+    "type": "switch",
+    "default": "true",
+    "help": "`false` looks up nothing"
+   },
+   "order": {
+    "type": "list",
+    "default": "Every configured source, free ones first",
+    "help": "Which sources to ask, in order, until one knows: `\"adsb.im\"`, `\"standing-data\"`, `\"flightaware\"`. `[]` asks none"
+   },
+   "routeset_url": {
+    "type": "text",
+    "default": "\"http://adsb.im/api/0/routeset\"",
+    "help": "adsb.im, the route source tar1090 uses"
+   },
+   "contact": {
+    "type": "text",
+    "default": "This project's GitHub page",
+    "help": "Sent to adsb.im with each lookup. Their terms ask for a way to reach you, so put your own URL or email"
+   },
+   "url": {
+    "type": "text",
+    "default": "adsb.lol's copy of the standing data",
+    "help": "Virtual Radar Server's schedule table, with `{prefix}` and `{callsign}`"
+   },
+   "timeout": {
+    "type": "time",
+    "default": "\"10 s\"",
+    "help": "For each lookup"
+   },
+   "cache": {
+    "type": "time",
+    "default": "\"6 h\"",
+    "help": "How long an answer is remembered"
+   },
+   "max_off_route": {
+    "type": "distance",
+    "default": "\"150 km\"",
+    "help": "Flight numbers get reused. A route counts only if the aircraft is this close to it, or within 15 % of a long leg"
+   },
+   "max_past_end": {
+    "type": "distance",
+    "default": "\"100 km\"",
+    "help": "...and no farther than this before its start or past its end"
+   },
+   "low_altitude": {
+    "type": "distance",
+    "default": "\"10000 ft\"",
+    "help": "...and below this height, within `terminal_radius` of one of its airports"
+   },
+   "terminal_radius": {
+    "type": "distance",
+    "default": "\"100 km\"",
+    "help": "See `low_altitude`"
+   }
+  },
+  "aeroapi": {
+   "api_key": {
+    "type": "secret",
+    "default": "Required in this section",
+    "help": "From FlightAware's AeroAPI portal"
+   },
+   "enabled": {
+    "type": "switch",
+    "default": "true",
+    "help": "`false` keeps the key but turns it off"
+   },
+   "daily_limit": {
+    "type": "integer",
+    "default": "100",
+    "help": "Most lookups a day, to cap the bill"
+   },
+   "cache": {
+    "type": "time",
+    "default": "\"6 h\"",
+    "help": "How long an answer is remembered"
+   },
+   "timeout": {
+    "type": "time",
+    "default": "\"10 s\"",
+    "help": "For each lookup"
+   },
+   "url": {
+    "type": "text",
+    "default": "FlightAware's AeroAPI address",
+    "help": "Only for testing"
+   }
+  },
+  "airlines": {
+   "enabled": {
+    "type": "switch",
+    "default": "true",
+    "help": "`false` leaves `${airline}` empty"
+   },
+   "url": {
+    "type": "text",
+    "default": "Virtual Radar Server's airlines.csv on GitHub",
+    "help": "Where to download the list"
+   },
+   "path": {
+    "type": "text",
+    "default": "DATA/airlines.csv",
+    "help": "Where the copy is kept"
+   },
+   "refresh": {
+    "type": "time",
+    "default": "\"30 d\"",
+    "help": "A copy older than this is downloaded again"
+   },
+   "timeout": {
+    "type": "time",
+    "default": "\"30 s\"",
+    "help": "Longest the download may take"
+   }
+  },
+  "post": {
+   "template": {
+    "type": "text",
+    "default": "\"#${flight} : ${dist_mi} mi away @ ${alt_ft} ft and ${el}° frm hrzn, heading ${heading} @ ${speed_mph}mi/h ${time}.\"",
+    "help": "The post, with `${...}` filled in. The variables are listed below"
+   },
+   "hashtags": {
+    "type": "list",
+    "default": "None",
+    "help": "Added to every post after any rule tags, as long as they fit"
+   },
+   "links": {
+    "type": "list",
+    "default": "Not in the file: no links",
+    "help": "A list of tracking sites to link under the text, in brackets, in the order you want them: any of `\"adsb.fi\"`, `\"adsb.lol\"`, `\"airplanes.live\"`, `\"flightaware\"`, `\"flightradar24\"`. See Links to tracking sites"
+   },
+   "photo": {
+    "type": "choice",
+    "default": "\"none\"",
+    "help": "A planespotters.net photo of the aircraft as a second image: `\"after\"` the map or `\"before\"` it. Needs `[render] operator_contact`",
+    "choices": [
+     "none",
+     "after",
+     "before"
+    ]
+   },
+   "repeat_after": {
+    "type": "time",
+    "default": "\"0 s\" (no limit)",
+    "help": "Post each aircraft at most once in this time. It counts from the last post and survives restarts"
+   },
+   "timezone": {
+    "type": "text",
+    "default": "The computer's",
+    "help": "Clock for `${time}`, `${date}` and the `hours` and `weekdays` conditions, as an IANA name like `\"America/New_York\"`"
+   }
+  },
+  "bluesky": {
+   "template": {
+    "type": "text",
+    "default": "[post] template",
+    "help": "This account's own text"
+   },
+   "hashtags": {
+    "type": "list",
+    "default": "[post] hashtags",
+    "help": "This account's own hashtags"
+   },
+   "only_tagged": {
+    "type": "list",
+    "default": "Everything",
+    "help": "Post only sightings that matched a rule with one of these tags. Each must be a `tag` of a rule"
+   },
+   "never_tagged": {
+    "type": "list",
+    "default": "None",
+    "help": "Never post a sighting that matched a rule with one of these tags, even if it has one of `only_tagged`"
+   },
+   "handle": {
+    "type": "text",
+    "default": "Required",
+    "help": "The account, such as `\"yourbot.bsky.social\"` or your own domain"
+   },
+   "app_password": {
+    "type": "secret",
+    "default": "Required",
+    "help": "An app password from Bluesky's settings. Never the account password"
+   },
+   "service": {
+    "type": "text",
+    "default": "\"https://bsky.social\"",
+    "help": "The server the account lives on"
+   },
+   "manifest": {
+    "type": "switch",
+    "default": "false",
+    "help": "Also write a public record of each post, linking its copies on Threads and X"
+   },
+   "manifest_collection": {
+    "type": "text",
+    "default": "\"io.github.kevinabrandon.abovetustin.sighting\"",
+    "help": "Where those records go"
+   }
+  },
+  "threads": {
+   "template": {
+    "type": "text",
+    "default": "[post] template",
+    "help": "This account's own text"
+   },
+   "hashtags": {
+    "type": "list",
+    "default": "[post] hashtags",
+    "help": "This account's own hashtags"
+   },
+   "only_tagged": {
+    "type": "list",
+    "default": "Everything",
+    "help": "Post only sightings that matched a rule with one of these tags. Each must be a `tag` of a rule"
+   },
+   "never_tagged": {
+    "type": "list",
+    "default": "None",
+    "help": "Never post a sighting that matched a rule with one of these tags, even if it has one of `only_tagged`"
+   },
+   "access_token": {
+    "type": "secret",
+    "default": "Required",
+    "help": "A long-lived token from a Meta developer app with the Threads use case"
+   },
+   "images": {
+    "type": "choice",
+    "default": "\"bluesky\"",
+    "help": "Threads only takes images by web address, so it reuses the Bluesky post's copies. `\"none\"` posts text only. `\"bluesky\"` needs `[bluesky]`",
+    "choices": [
+     "bluesky",
+     "none"
+    ]
+   },
+   "topic_tag": {
+    "type": "any",
+    "default": "true",
+    "help": "Threads has one topic tag per post: `true` for the first rule tag, `\"planespotting\"` for the same one every time, `false` for none"
+   },
+   "token_path": {
+    "type": "text",
+    "default": "DATA/threads_token.json",
+    "help": "Where the bot keeps the token it renews every 60 days"
+   },
+   "timeout": {
+    "type": "time",
+    "default": "\"30 s\"",
+    "help": "For each request"
+   }
+  },
+  "x": {
+   "template": {
+    "type": "text",
+    "default": "[post] template",
+    "help": "This account's own text"
+   },
+   "hashtags": {
+    "type": "list",
+    "default": "[post] hashtags",
+    "help": "This account's own hashtags"
+   },
+   "only_tagged": {
+    "type": "list",
+    "default": "Everything",
+    "help": "Post only sightings that matched a rule with one of these tags. Each must be a `tag` of a rule"
+   },
+   "never_tagged": {
+    "type": "list",
+    "default": "None",
+    "help": "Never post a sighting that matched a rule with one of these tags, even if it has one of `only_tagged`"
+   },
+   "client_id": {
+    "type": "text",
+    "default": "Required",
+    "help": "The app's OAuth 2.0 Client ID"
+   },
+   "client_secret": {
+    "type": "secret",
+    "default": "None",
+    "help": "Its Client Secret"
+   },
+   "access_token": {
+    "type": "secret",
+    "default": "None",
+    "help": "The first pair, from `x-login`. The bot renews them itself"
+   },
+   "refresh_token": {
+    "type": "secret",
+    "default": "None",
+    "help": "The first pair, from `x-login`. The bot renews them itself"
+   },
+   "alt_text": {
+    "type": "switch",
+    "default": "true",
+    "help": "Image descriptions, $0.005 each"
+   },
+   "links": {
+    "type": "switch",
+    "default": "false",
+    "help": "`true` or `false`, unlike `[post] links`. `true` sends X the sites listed in `[post] links`, and the photo credit. A post with a link costs $0.20, not $0.015"
+   },
+   "token_path": {
+    "type": "text",
+    "default": "DATA/x_token.json",
+    "help": "Where the bot keeps the current pair. A new pair in the config replaces it"
+   },
+   "timeout": {
+    "type": "time",
+    "default": "\"30 s\"",
+    "help": "For each request"
+   }
+  }
+ },
+ "conditions": {
+  "altitude_min": {
+   "type": "distance",
+   "help": "The altitude at the closest moment is within the range"
+  },
+  "altitude_max": {
+   "type": "distance",
+   "help": "The altitude at the closest moment is within the range"
+  },
+  "distance_min": {
+   "type": "distance",
+   "help": "The closest distance is within the range"
+  },
+  "distance_max": {
+   "type": "distance",
+   "help": "The closest distance is within the range"
+  },
+  "speed_min": {
+   "type": "speed",
+   "help": "The ground speed is within the range"
+  },
+  "speed_max": {
+   "type": "speed",
+   "help": "The ground speed is within the range"
+  },
+  "vertical_rate_min": {
+   "type": "climb",
+   "help": "Climbing (positive) or descending (negative) within the range"
+  },
+  "vertical_rate_max": {
+   "type": "climb",
+   "help": "Climbing (positive) or descending (negative) within the range"
+  },
+  "elevation_min_deg": {
+   "type": "number",
+   "help": "Its height above the horizon, in degrees, is within the range"
+  },
+  "elevation_max_deg": {
+   "type": "number",
+   "help": "Its height above the horizon, in degrees, is within the range"
+  },
+  "heading_min_deg": {
+   "type": "number",
+   "help": "Its heading is within the range. May wrap through north: `315` to `45`"
+  },
+  "heading_max_deg": {
+   "type": "number",
+   "help": "Its heading is within the range. May wrap through north: `315` to `45`"
+  },
+  "hours": {
+   "type": "text",
+   "help": "The local time is within the window, such as `\"23:00-07:00\"`"
+  },
+  "weekdays": {
+   "type": "list",
+   "help": "The day is one of these: `[\"sat\", \"sun\"]`"
+  },
+  "airline": {
+   "type": "list",
+   "help": "The callsign starts with one of these three letters: `[\"UAL\", \"EDV\"]`"
+  },
+  "icao": {
+   "type": "list",
+   "help": "The aircraft is one of these addresses, six hex digits: `[\"ADFDF8\"]`"
+  },
+  "type": {
+   "type": "list",
+   "help": "Its ICAO type is one of these: `[\"B748\", \"C172\"]`"
+  },
+  "category": {
+   "type": "list",
+   "help": "It broadcasts one of these categories, as codes or words: `light`, `small`, `large`, `heavy`, `high-performance`, `helicopter`, `glider`, `balloon`, `parachutist`, `ultralight`, `drone`, `spacecraft`"
+  },
+  "desc_contains": {
+   "type": "list",
+   "help": "Its long type name contains one of these, any case: `[\"Gulfstream\"]`"
+  },
+  "operator_contains": {
+   "type": "list",
+   "help": "Its airline or owner contains one of these, any case: `[\"air medical\"]`"
+  },
+  "year_min": {
+   "type": "integer",
+   "help": "The year it was built is within the range"
+  },
+  "year_max": {
+   "type": "integer",
+   "help": "The year it was built is within the range"
+  },
+  "seen_min": {
+   "type": "integer",
+   "help": "How many times it has been posted, this time included"
+  },
+  "seen_max": {
+   "type": "integer",
+   "help": "How many times it has been posted, this time included"
+  },
+  "military": {
+   "type": "switch",
+   "help": "`true`: listed as military, or a US military address. `false`: not"
+  },
+  "interesting": {
+   "type": "switch",
+   "help": "The database marks it interesting: government, test or celebrity"
+  },
+  "special": {
+   "type": "switch",
+   "help": "It is on one of the special aircraft lists"
+  },
+  "special_group": {
+   "type": "list",
+   "help": "It is in one of these groups: `[\"government\", \"liveries\"]`"
+  },
+  "anonymous": {
+   "type": "switch",
+   "help": "It has a temporary ID such as `~D10072`, with no real address"
+  },
+  "on_ground": {
+   "type": "switch",
+   "help": "It is on the ground"
+  },
+  "callsign_known": {
+   "type": "switch",
+   "help": "It sent a callsign"
+  },
+  "desc_known": {
+   "type": "switch",
+   "help": "The database has its long name, or its year"
+  },
+  "year_known": {
+   "type": "switch",
+   "help": "The database has its long name, or its year"
+  },
+  "route_known": {
+   "type": "switch",
+   "help": "A route was found"
+  },
+  "destination_known": {
+   "type": "switch",
+   "help": "The destination is known (`false` for `\"TEB-?\"`)"
+  },
+  "route_source": {
+   "type": "list",
+   "help": "The route came from one of these sources: `[\"flightaware\"]`"
+  },
+  "origin": {
+   "type": "list",
+   "help": "The flight left from, or is going to, one of these airports, ICAO or IATA: `[\"LGA\", \"KTEB\"]`"
+  },
+  "destination": {
+   "type": "list",
+   "help": "The flight left from, or is going to, one of these airports, ICAO or IATA: `[\"LGA\", \"KTEB\"]`"
+  }
+ },
+ "groups": {
+  "government": "heads of state, royal flights, government departments and the United Nations",
+  "foreign_military": "military aircraft of other countries",
+  "famous": "jets of well-known people",
+  "brands": "jets of well-known companies, teams and churches",
+  "liveries": "airliners in a special livery",
+  "unusual": "NASA, test aircraft, airships, aerobatic teams and other rare sights",
+  "historic": "warbirds and other historic aircraft",
+  "executive": "other large private and company jets",
+  "police": "police and border patrol",
+  "medical": "air ambulances",
+  "firefighting": "firefighting aircraft",
+  "coastguard": "coast guards"
+ },
+ "defaultGroups": [
+  "government",
+  "foreign_military",
+  "famous",
+  "brands",
+  "liveries",
+  "unusual"
+ ],
+ "categories": [
+  "balloon",
+  "drone",
+  "emergency vehicle",
+  "glider",
+  "heavy",
+  "helicopter",
+  "high-performance",
+  "large",
+  "light",
+  "obstruction",
+  "parachutist",
+  "service vehicle",
+  "small",
+  "spacecraft",
+  "ultralight"
+ ],
+ "variables": [
+  "airline",
+  "alt_ft",
+  "alt_ft_comma",
+  "alt_m",
+  "alt_m_comma",
+  "az",
+  "category",
+  "date",
+  "desc",
+  "desc_raw",
+  "dest",
+  "dest_city",
+  "dest_icao",
+  "dist_km",
+  "dist_mi",
+  "dist_nm",
+  "el",
+  "flight",
+  "heading",
+  "icao",
+  "id",
+  "operator",
+  "origin",
+  "origin_city",
+  "origin_icao",
+  "owner",
+  "owner_raw",
+  "registration",
+  "route",
+  "route_full",
+  "route_source",
+  "rssi",
+  "seen",
+  "seen_before",
+  "seen_ordinal",
+  "special",
+  "speed_kmph",
+  "speed_kts",
+  "speed_mph",
+  "squawk",
+  "time",
+  "track",
+  "type",
+  "vert_rate_ftpm",
+  "vert_rate_mpm",
+  "year"
+ ],
+ "links": [
+  "adsb.fi",
+  "adsb.lol",
+  "airplanes.live",
+  "flightaware",
+  "flightradar24"
+ ]
+}

@@ -35,7 +35,7 @@ from urllib.request import Request, urlopen
 
 from abovetustin import __version__
 from abovetustin.post import HostedImage, Post
-from abovetustin.post.bluesky import credit, tagged_for
+from abovetustin.post.bluesky import credit, not_wanted
 from abovetustin.post.links import Link, tracking_links
 from abovetustin.post.template import PostConfig, compose, matched_tags
 
@@ -96,6 +96,8 @@ class ThreadsConfig:
     timeout_s: float = 30.0
     #: Post only sightings that matched a rule with one of these tags; empty means all.
     only_tagged: frozenset[str] = frozenset()
+    #: Never post one that matched a rule with one of these, whatever else it matched.
+    never_tagged: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -234,8 +236,9 @@ class ThreadsPoster:
         this account is limited to, and nothing was sent."""
         if post.skipped_by is not None:
             return None
-        if not tagged_for(post, self.post_config, self.config.only_tagged):
-            log.debug("not posted to Threads: no tag in %s", sorted(self.config.only_tagged))
+        unwanted = not_wanted(post, self.post_config, self.config)
+        if unwanted is not None:
+            log.debug("not posted to Threads: %s", unwanted)
             return None
         if self.user_id is None:
             self.login()

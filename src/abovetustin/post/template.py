@@ -39,6 +39,7 @@ VARIABLES = {
     "owner_raw": "owner as readsb spells it: SOUTHWEST AIRLINES CO",
     "airline": "the airline flying the callsign, if its designator is known",
     "operator": "the airline, else the owner: who is flying it",
+    "special": "who or what makes it special: Cirque du Soleil; ? if it is on no list",
     "year": "year of manufacture, if known",
     "category": "what the aircraft says it is: light, large, heavy, helicopter, glider, ...",
     "dist_mi": "closest-approach distance, statute miles",
@@ -157,6 +158,9 @@ class Rule:
     #: Needs readsb's aircraft database; see :attr:`Aircraft.military`.
     military: bool | None = None
     interesting: bool | None = None
+    #: On one of the lists of special aircraft, and in one of these groups of them.
+    special: bool | None = None
+    special_groups: frozenset[str] = frozenset()
     #: Whether the aircraft sent a callsign.
     callsign_known: bool | None = None
     #: Whether readsb's database had a long type name, or a year, for the aircraft.
@@ -211,6 +215,8 @@ class Rule:
             self.on_ground is None or a.on_ground == self.on_ground,
             self.military is None or a.military == self.military,
             self.interesting is None or a.interesting == self.interesting,
+            self.special is None or (a.special is not None) == self.special,
+            not self.special_groups or a.special_group in self.special_groups,
             self.callsign_known is None or (a.flight is not None) == self.callsign_known,
             self.desc_known is None or (a.description is not None) == self.desc_known,
             self.year_known is None or (a.year is not None) == self.year_known,
@@ -284,6 +290,7 @@ def variables(sighting: Sighting, tz: tzinfo | None = None) -> dict[str, str]:
         "owner_raw": a.owner or UNKNOWN,
         "airline": sighting.operator or UNKNOWN,
         "operator": sighting.operator or tidy_owner(a.owner) or UNKNOWN,
+        "special": a.special or UNKNOWN,
         "year": UNKNOWN if a.year is None else str(a.year),
         "category": category_name(a.category),
         "dist_mi": conv(a.distance_m, "m", "mi", ".1f"),

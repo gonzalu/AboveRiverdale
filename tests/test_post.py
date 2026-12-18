@@ -110,7 +110,7 @@ class TestJsonl:
     def test_record_is_json_ready_and_si(self):
         rec = jsonl.record(SIGHTING)
         json.dumps(rec)
-        assert rec["schema"] == 4
+        assert rec["schema"] == 5
         assert rec["id"] == "20260101T200231Z_a1b2c3"
         assert rec["route"] is None
         assert rec["posted"] is None and rec["seen"] is None and rec["posts"] is None

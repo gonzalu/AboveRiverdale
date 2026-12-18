@@ -1,0 +1,220 @@
+# A starter config for the classic map style, fed by PiAware / SkyAware.
+#
+#   mkdir -p config data && cp deploy/config.classic.toml config/config.toml
+#
+# Then change the lines marked CHANGE. Keep the copy out of git: it says where
+# you live, and later it holds your X credentials. config.example.toml at the
+# top of the repository describes every setting there is.
+
+[receiver]
+latitude_deg = 33.7458                  # CHANGE: where your antenna is. This is Tustin, CA.
+longitude_deg = -117.8261               # CHANGE
+
+[source]
+# Your receivers. List as many as you like: what they hear is merged, and one
+# that stops answering is left out until it is back.
+urls = [
+    "http://YOUR-PI/skyaware/data/aircraft.json",       # CHANGE: your PiAware's address
+]
+
+[aircraft_db]
+# Type, owner, year and the military flag for every aircraft, which PiAware does
+# not send. Downloaded at startup when missing or older than refresh.
+refresh = "30 d"
+
+[specials]
+# Foreign governments and militaries, famous owners, company jets and airliners in a
+# special livery. README.md, "Special aircraft", lists all the groups.
+groups = ["government", "foreign_military", "famous", "brands", "liveries", "unusual"]
+
+# Add your own, by registration or by address (icao):
+# [[specials.aircraft]]
+# registration = "N12345"
+# name = "My neighbour's Cessna"
+
+[web]
+# A page of what the bot has caught, at http://THIS-MACHINE:8095/. It has no
+# password, so keep it on your own network.
+port = 8095
+
+[tracker]
+# Post an aircraft that comes closer than this, or rises higher than this many
+# degrees above the horizon.
+distance_alarm = "1.2 mi"
+# Military aircraft, Air Force One among them, count from farther out.
+military_distance_alarm = "10 mi"
+# Special aircraft, from the lists under [specials], count from farther out too.
+special_distance_alarm = "10 mi"
+elevation_alarm_deg = 50
+
+[render]
+style = "classic"
+operator_contact = "https://github.com/YOU/AboveRiverdale"   # CHANGE: sent to the map server
+browser_channel = ""                    # the browser inside the Docker image
+width_px = 816
+height_px = 720
+zoom = 11
+ring_distances = ["1 km", "5 km", "10 km"]
+# false draws the dot and rings on a nearby grid point; true on your real position.
+show_receiver = false
+grid_deg = 0.1
+
+[routes]
+contact = "https://github.com/YOU/AboveRiverdale"       # CHANGE: sent with route lookups
+
+[post]
+timezone = "America/New_York"
+template = "${flight}: ${dist_mi}mi away @ ${alt_ft}ft and ${el}° frm hrzn, heading ${heading} @ ${speed_mph}mi/h ${time}."
+# Once posted, an aircraft is not posted again for this long, however often it circles back.
+repeat_after = "1 h"
+hashtags = ["#AboveRiverdale", "#RaspberryPi", "#ADSB", "#dump1090"]
+
+[[post.rules]]
+# Leave out the everyday airliners. Everything else is posted: military, business
+# jets, seaplanes, helicopters, private aircraft, cargo and the rarer airlines.
+# These are the first three letters of the callsign. To post an airline, delete its code
+# from the list; to leave one out, add it. README.md, "Choosing airlines", has examples.
+skip = true
+military = false
+special = false
+airline = [
+    "AAL", "DAL", "UAL", "SWA", "JBU",      # American, Delta, United, Southwest, JetBlue
+    "NKS", "FFT", "ASA", "AAY", "MXY",      # Spirit, Frontier, Alaska, Allegiant, Breeze
+    "EDV", "RPA", "SKW", "ENY", "JIA",      # Endeavor, Republic, SkyWest, Envoy, PSA
+    "PDT", "GJS", "UCA", "ASH", "AWI",      # Piedmont, GoJet, CommuteAir, Mesa, Air Wisconsin
+    "ACA", "JZA", "ROU", "WJA", "POE",      # Air Canada, Jazz, Rouge, WestJet, Porter
+]
+
+[[post.rules]]
+# An airliner that never sent a callsign is still an airliner.
+skip = true
+military = false
+special = false
+callsign_known = false
+type = [
+    "A19N", "A20N", "A21N", "A319", "A320", "A321", "A332", "A333", "A339", "A359", "A35K",
+    "B37M", "B38M", "B39M", "B737", "B738", "B739", "B752", "B753", "B763", "B764", "B772",
+    "B77W", "B788", "B789", "B78X", "BCS1", "BCS3", "CRJ2", "CRJ7", "CRJ9", "DH8D",
+    "E135", "E145", "E45X", "E170", "E75L", "E75S", "E190", "E195", "E290", "E295",
+]
+
+[[post.rules]]
+# Signals under a temporary ID (~D10072), mostly an aircraft already seen, rebroadcast by a
+# ground station. They have no name or type.
+skip = true
+anonymous = true
+
+[[post.rules]]
+# The presidential aircraft, by address: the two VC-25As, and the 747-8 that came from
+# Qatar (VC-25B Bridge, 25-3300).
+tag = "#AirForceOne"
+icao = ["ADFDF8", "ADFDF9", "AF83F3"]
+template = "Air Force One: ${dist_mi}mi away @ ${alt_ft}ft and ${el}° frm hrzn, heading ${heading} @ ${speed_mph}mi/h ${time}."
+
+[[post.rules]]
+tag = "#Military"
+military = true
+
+[[post.rules]]
+tag = "#Government"
+special_group = ["government"]
+
+[[post.rules]]
+tag = "#ForeignMilitary"
+special_group = ["foreign_military"]
+
+[[post.rules]]
+tag = "#Famous"
+special_group = ["famous"]
+
+[[post.rules]]
+tag = "#SpecialLivery"
+special_group = ["liveries"]
+
+[[post.rules]]
+tag = "#Special"
+special_group = ["brands", "unusual", "favorites"]
+
+[[post.rules]]
+tag = "#BizJet"
+military = false
+type = [
+    "GLF2", "GLF3", "GLF4", "GLF5", "GLF6", "GA5C", "GA6C", "GA7C", "GA8C", "G150", "G280",
+    "GALX", "ASTR", "WW24", "GLEX", "GL5T", "GL7T", "CL30", "CL35", "CL60",
+    "C25A", "C25B", "C25C", "C25M", "C500", "C501", "C510", "C525", "C550", "C551", "C55B",
+    "C560", "C56X", "C650", "C680", "C68A", "C700", "C750",
+    "FA10", "FA20", "FA50", "FA6X", "FA7X", "FA8X", "F2TH", "F900",
+    "LJ24", "LJ25", "LJ31", "LJ35", "LJ40", "LJ45", "LJ55", "LJ60", "LJ75",
+    "E35L", "E50P", "E545", "E550", "E55P", "H25A", "H25B", "H25C", "HA4T", "PRM1", "BE40",
+    "EA50", "HDJT", "PC24", "SF50",
+]
+
+[[post.rules]]
+tag = "#Seaplane"
+type = [
+    "A5", "CAT", "CL2P", "CL2T", "DH2T", "DH3T", "DHC2", "DHC3", "G21", "G44", "G73", "G73T",
+    "LA4", "LA25", "SEAW", "SREY", "U16",
+]
+
+[[post.rules]]
+# Caravans on floats have the same type code as the ones on wheels, so go by who flies them.
+tag = "#Seaplane"
+type = ["C208"]
+operator_contains = ["tailwind", "blade", "fly the whale", "shoreline", "seaplane", "float"]
+
+[[post.rules]]
+# Say who or what makes it special.
+special = true
+append = "${special}."
+
+[[post.rules]]
+# Say what it is, after the rest.
+desc_known = true
+append = "${desc}."
+
+[[post.rules]]
+# When the route is known, say it.
+route_known = true
+template = "${flight} ${route}: ${dist_mi}mi away @ ${alt_ft}ft and ${el}° frm hrzn, heading ${heading} @ ${speed_mph}mi/h ${time}."
+
+[[post.rules]]
+tag = "#2CloseForComfort"
+altitude_max = "1000 ft"
+
+[[post.rules]]
+tag = "#UpInTheClouds"
+altitude_min = "20000 ft"
+altitude_max = "35000 ft"
+
+[[post.rules]]
+tag = "#WayTheHeckUpThere"
+altitude_min = "35000 ft"
+
+[[post.rules]]
+tag = "#MovingQuickly"
+speed_min = "300 mph"
+speed_max = "500 mph"
+
+[[post.rules]]
+tag = "#FlyingFast"
+speed_min = "500 mph"
+
+[[post.rules]]
+tag = "#Helicopter"
+category = ["helicopter"]
+
+# Uncomment when you have an app password; README.md says how to get one.
+# Bluesky is free, so it takes every post, not only the tagged ones.
+# [bluesky]
+# handle = "yourbot.bsky.social"
+# app_password = "xxxx-xxxx-xxxx-xxxx"
+
+# Uncomment when you have the keys; README.md says how to get them.
+# [x]
+# client_id = "..."
+# client_secret = "..."
+# access_token = "..."
+# refresh_token = "..."
+# alt_text = true
+# only_tagged = ["#Military", "#SpecialLivery", "#Government"]    # post only these, to save money
+# never_tagged = ["#Famous"]    # X has suspended accounts that tracked famous people's jets

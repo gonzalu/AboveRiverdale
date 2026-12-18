@@ -158,6 +158,8 @@ class Page:
         ]
         if sighting.closest.military:
             facts.append("military")
+        if sighting.closest.special:
+            facts.append(f"special: {sighting.closest.special}")
         known = " &#xB7; ".join(map(_e, facts))
         when = self._local(sighting.closest.observed_at)
         if not _posted(record):

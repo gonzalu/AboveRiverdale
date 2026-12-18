@@ -59,6 +59,16 @@ from abovetustin.source.routes import (
     RouteConfig,
 )
 from abovetustin.source.routes import DEFAULT_URL as DEFAULT_ROUTES_URL
+from abovetustin.source.specials import (
+    DEFAULT_GROUPS,
+    DEFAULT_LIVERIES_URL,
+    FAVORITES,
+    GROUPS,
+    OwnSpecial,
+    SpecialsConfig,
+    plain_registration,
+)
+from abovetustin.source.specials import DEFAULT_URL as DEFAULT_SPECIALS_URL
 from abovetustin.tracker import TrackerConfig
 from abovetustin.web import WebConfig
 
@@ -100,6 +110,7 @@ _RULE_FLAGS = (
     "on_ground",
     "military",
     "interesting",
+    "special",
     "callsign_known",
     "desc_known",
     "year_known",
@@ -116,6 +127,7 @@ _RULE_LISTS = {
     "route_source": "route_sources",
     "airline": "airline_codes",
     "icao": "addresses",
+    "special_group": "special_groups",
 }
 _RULE_YEARS = ("year_min", "year_max")
 _RULE_COUNTS = ("seen_min", "seen_max")
@@ -166,6 +178,8 @@ class Config:
     airlines: AirlineConfig | None
     #: None without an [aircraft_db] section: only what the receiver says is known.
     airframes: AirframeConfig | None
+    #: None without a [specials] section: no aircraft is special.
+    specials: SpecialsConfig | None
     #: None without a [web] section: no status page.
     web: WebConfig | None
     #: None without an [aeroapi] section: no paid route lookups.
@@ -213,6 +227,7 @@ def parse(text: str) -> Config:
     airlines = _Section(data, "airlines", required=False)
     aeroapi = _Section(data, "aeroapi", required=False)
     aircraft_db = _Section(data, "aircraft_db", required=False)
+    specials = _Section(data, "specials", required=False)
     web = _Section(data, "web", required=False)
     post = _Section(data, "post", required=False)
     bluesky = _Section(data, "bluesky", required=False)
@@ -257,9 +272,10 @@ def parse(text: str) -> Config:
         photo=photo_placement,
         repeat_after_s=post.quantity("repeat_after", "s", "0 s"),
     )
-    bluesky_post, bluesky_only = _network_post(bluesky, post_config)
-    threads_post, threads_only = _network_post(threads, post_config)
-    x_post, x_only = _network_post(x, post_config)
+    bluesky_post, bluesky_only, bluesky_never = _network_post(bluesky, post_config)
+    threads_post, threads_only, threads_never = _network_post(threads, post_config)
+    x_post, x_only, x_never = _network_post(x, post_config)
+    _check_special_groups(specials, post, bluesky, threads, x)
 
     return Config(
         receiver=(receiver.number("latitude_deg"), receiver.number("longitude_deg")),
@@ -276,6 +292,11 @@ def parse(text: str) -> Config:
             military_distance_alarm_m=(
                 tracker.quantity("military_distance_alarm", "m")
                 if "military_distance_alarm" in tracker.table
+                else None
+            ),
+            special_distance_alarm_m=(
+                tracker.quantity("special_distance_alarm", "m")
+                if "special_distance_alarm" in tracker.table
                 else None
             ),
         ),
@@ -344,6 +365,7 @@ def parse(text: str) -> Config:
             if "aircraft_db" in data and aircraft_db.boolean("enabled", True)
             else None
         ),
+        specials=_specials(specials) if "specials" in data else None,
         web=(
             WebConfig(host=web.string("host", "0.0.0.0"), port=web.integer("port", 8095))
             if "web" in data and web.boolean("enabled", True)
@@ -373,6 +395,7 @@ def parse(text: str) -> Config:
                 app_password=bluesky.string("app_password"),
                 service=bluesky.string("service", "https://bsky.social"),
                 only_tagged=bluesky_only,
+                never_tagged=bluesky_never,
                 manifest_collection=_manifest_collection(bluesky),
             )
             if bluesky.table
@@ -388,6 +411,7 @@ def parse(text: str) -> Config:
                 topic_tag=_topic_tag(threads),
                 timeout_s=threads.quantity("timeout", "s", "30 s"),
                 only_tagged=threads_only,
+                never_tagged=threads_never,
             )
             if threads.table
             else None
@@ -405,6 +429,7 @@ def parse(text: str) -> Config:
                 alt_text=x.boolean("alt_text", True),
                 timeout_s=x.quantity("timeout", "s", "30 s"),
                 only_tagged=x_only,
+                never_tagged=x_never,
             )
             if x.table
             else None
@@ -443,14 +468,16 @@ def _topic_tag(threads: _Section) -> str | bool:
     )
 
 
-def _network_post(section: _Section, base: PostConfig) -> tuple[PostConfig, frozenset[str]]:
+def _network_post(
+    section: _Section, base: PostConfig
+) -> tuple[PostConfig, frozenset[str], frozenset[str]]:
     """An account section's own ``template``, ``hashtags`` and ``[[rules]]``
     laid over the shared ``[post]``, each replacing the shared one only when
-    given, and its ``only_tagged`` filter, checked against the rules that
-    apply to it. Skip rules stay in ``[post]``: a sighting is posted
+    given, and its ``only_tagged`` and ``never_tagged`` filters, checked
+    against the rules that apply to it. Skip rules stay in ``[post]``: a sighting is posted
     everywhere or nowhere."""
     if not section.table:
-        return base, frozenset()
+        return base, frozenset(), frozenset()
     fields: dict[str, Any] = {}
     if "template" in section.table:
         fields["template"] = section.template("template")
@@ -468,21 +495,89 @@ def _network_post(section: _Section, base: PostConfig) -> tuple[PostConfig, froz
             )
         fields["rules"] = tuple(own)
     config = replace(base, **fields) if fields else base
-    only_tagged: frozenset[str] = frozenset()
-    if "only_tagged" in section.table:
-        tags = section.strings("only_tagged")
+    filters: dict[str, frozenset[str]] = {}
+    for key in ("only_tagged", "never_tagged"):
+        if key not in section.table:
+            filters[key] = frozenset()
+            continue
+        tags = section.strings(key)
         known = {rule.tag for rule in config.rules if rule.tag}
         where = f"[[{section.name}.rules]]" if "rules" in section.table else "[[post.rules]]"
         if not tags:
-            raise ConfigError(f"[{section.name}] only_tagged must list at least one tag")
+            raise ConfigError(f"[{section.name}] {key} must list at least one tag")
         bad = [t for t in tags if not t.startswith("#") or t not in known]
         if bad:
             raise ConfigError(
-                f"[{section.name}] only_tagged: {', '.join(bad)} is not the tag of any "
-                f"{where} entry"
+                f"[{section.name}] {key}: {', '.join(bad)} is not the tag of any {where} entry"
             )
-        only_tagged = frozenset(tags)
-    return config, only_tagged
+        filters[key] = frozenset(tags)
+    return config, filters["only_tagged"], filters["never_tagged"]
+
+
+_SPECIAL_AIRCRAFT_KEYS = {"icao", "registration", "name", "group"}
+
+
+def _specials(section: _Section) -> SpecialsConfig | None:
+    if not section.boolean("enabled", True):
+        return None
+    groups = section.strings("groups", list(DEFAULT_GROUPS))
+    bad = [g for g in groups if g not in GROUPS]
+    if bad:
+        raise ConfigError(
+            f"[specials] groups: unknown {', '.join(bad)}; the groups are {', '.join(GROUPS)}"
+        )
+    own = []
+    for i, raw in enumerate(section.tables("aircraft")):
+        entry = _Section({"aircraft": raw}, "aircraft")
+        entry.name = f"specials.aircraft[{i}]"
+        unknown = sorted(set(raw) - _SPECIAL_AIRCRAFT_KEYS)
+        if unknown:
+            raise ConfigError(f"[{entry.name}] unknown key(s): {', '.join(unknown)}")
+        address = entry.string("icao", "").strip().lower()
+        registration = entry.string("registration", "").strip()
+        if address and not re.fullmatch("[0-9a-f]{6}", address):
+            raise ConfigError(
+                f"[{entry.name}] icao: {address} is not an aircraft address, six hex digits "
+                'like "ADFDF8"'
+            )
+        if not address and not registration:
+            raise ConfigError(f"[{entry.name}] needs an icao address or a registration")
+        name = entry.string("name").strip()
+        group = entry.string("group", FAVORITES).strip()
+        if not name or not group:
+            raise ConfigError(f"[{entry.name}] name and group must not be empty")
+        own.append(OwnSpecial(name, group, address or None, registration or None))
+    excluded = [e.strip() for e in section.strings("exclude", [])]
+    return SpecialsConfig(
+        groups=frozenset(groups),
+        own=tuple(own),
+        # Each may be an address or a registration; "A835AF" could be either.
+        exclude=frozenset(
+            form for e in excluded if e for form in (e.lower(), plain_registration(e))
+        ),
+        url=section.string("url", DEFAULT_SPECIALS_URL),
+        liveries_url=section.string("liveries_url", DEFAULT_LIVERIES_URL),
+        path=Path(section.string("path", str(data_dir() / "specials.csv"))).expanduser(),
+        liveries_path=Path(
+            section.string("liveries_path", str(data_dir() / "liveries.csv"))
+        ).expanduser(),
+        timeout_s=section.quantity("timeout", "s", "60 s"),
+        refresh_s=section.quantity("refresh", "s", "1 d"),
+    )
+
+
+def _check_special_groups(specials: _Section, *sections: _Section) -> None:
+    """Catch a misspelled ``special_group`` in a rule, which would never match."""
+    known = set(GROUPS) | {FAVORITES}
+    known |= {str(raw.get("group")) for raw in specials.tables("aircraft")}
+    for section in sections:
+        for i, raw in enumerate(section.tables("rules")):
+            bad = [g for g in raw.get("special_group", []) if g not in known]
+            if bad:
+                raise ConfigError(
+                    f"[{section.name}.rules[{i}]] special_group: unknown {', '.join(bad)}; "
+                    f"the groups are {', '.join(sorted(known))}"
+                )
 
 
 def _routes(routes: _Section, has_aeroapi: bool) -> RouteConfig | None:

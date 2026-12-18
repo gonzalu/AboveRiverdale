@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -835,7 +836,9 @@ def starter(**entry):
 
     text = (Path(__file__).parents[1] / "deploy" / "config.classic.toml").read_text("utf-8")
     post = config.parse(text).post
+    marks = {k: entry.pop(k) for k in ("special", "special_group") if k in entry}
     s = sighting(entry.pop("flight", ""), **entry)
+    s = replace(s, closest=replace(s.closest, **marks))
     return skipped_by(s, post), matched_tags(s, post)
 
 

@@ -22,6 +22,16 @@ urls = [
 # not send. Downloaded at startup when missing or older than refresh.
 refresh = "30 d"
 
+[specials]
+# Foreign governments and militaries, famous owners, company jets and airliners in a
+# special livery. README.md, "Special aircraft", lists all the groups.
+groups = ["government", "foreign_military", "famous", "brands", "liveries", "unusual"]
+
+# Add your own, by registration or by address (icao):
+# [[specials.aircraft]]
+# registration = "N12345"
+# name = "My neighbour's Cessna"
+
 [web]
 # A page of what the bot has caught, at http://THIS-MACHINE:8095/. It has no
 # password, so keep it on your own network.
@@ -33,6 +43,8 @@ port = 8095
 distance_alarm = "1.2 mi"
 # Military aircraft, Air Force One among them, count from farther out.
 military_distance_alarm = "10 mi"
+# Special aircraft, from the lists under [specials], count from farther out too.
+special_distance_alarm = "10 mi"
 elevation_alarm_deg = 50
 
 [render]
@@ -64,6 +76,7 @@ hashtags = ["#AboveRiverdale", "#RaspberryPi", "#ADSB", "#dump1090"]
 # from the list; to leave one out, add it. README.md, "Choosing airlines", has examples.
 skip = true
 military = false
+special = false
 airline = [
     "AAL", "DAL", "UAL", "SWA", "JBU",      # American, Delta, United, Southwest, JetBlue
     "NKS", "FFT", "ASA", "AAY", "MXY",      # Spirit, Frontier, Alaska, Allegiant, Breeze
@@ -76,6 +89,7 @@ airline = [
 # An airliner that never sent a callsign is still an airliner.
 skip = true
 military = false
+special = false
 callsign_known = false
 type = [
     "A19N", "A20N", "A21N", "A319", "A320", "A321", "A332", "A333", "A339", "A359", "A35K",
@@ -100,6 +114,26 @@ template = "Air Force One: ${dist_mi}mi away @ ${alt_ft}ft and ${el}° frm hrzn,
 [[post.rules]]
 tag = "#Military"
 military = true
+
+[[post.rules]]
+tag = "#Government"
+special_group = ["government"]
+
+[[post.rules]]
+tag = "#ForeignMilitary"
+special_group = ["foreign_military"]
+
+[[post.rules]]
+tag = "#Famous"
+special_group = ["famous"]
+
+[[post.rules]]
+tag = "#SpecialLivery"
+special_group = ["liveries"]
+
+[[post.rules]]
+tag = "#Special"
+special_group = ["brands", "unusual", "favorites"]
 
 [[post.rules]]
 tag = "#BizJet"
@@ -127,6 +161,11 @@ type = [
 tag = "#Seaplane"
 type = ["C208"]
 operator_contains = ["tailwind", "blade", "fly the whale", "shoreline", "seaplane", "float"]
+
+[[post.rules]]
+# Say who or what makes it special.
+special = true
+append = "${special}."
 
 [[post.rules]]
 # Say what it is, after the rest.
@@ -177,4 +216,5 @@ category = ["helicopter"]
 # access_token = "..."
 # refresh_token = "..."
 # alt_text = true
-# only_tagged = ["#2CloseForComfort", "#Helicopter"]    # post only these, to save money
+# only_tagged = ["#Military", "#SpecialLivery", "#Government"]    # post only these, to save money
+# never_tagged = ["#Famous"]    # X has suspended accounts that tracked famous people's jets

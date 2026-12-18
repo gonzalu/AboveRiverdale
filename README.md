@@ -34,6 +34,7 @@ has caught.
 - [Updating](#updating)
 - [Posting to X](#posting-to-x)
 - [Posting to Bluesky](#posting-to-bluesky)
+- [The settings editor](#the-settings-editor)
 - [Settings](#settings)
 - [Every setting](#every-setting)
 - [Where things are kept](#where-things-are-kept)
@@ -332,6 +333,31 @@ A handle can be any domain or subdomain you control, such as
 Add that record at your DNS host, then click **Verify**. The bot's `handle` in
 `config.toml` must then be the new one.
 
+## The settings editor
+
+**<https://gonzalu.github.io/AboveRiverdale/>** edits `config.toml` in your browser, so you do
+not have to know how the file is written. Open your own file, or start from scratch. Then
+choose the airlines, kinds of aircraft, distances, special aircraft and accounts, and
+download the result.
+
+- It changes only what you change. Your comments and everything else stay as they were.
+- **Your file stays on your computer.** It holds your location and your account keys, so the
+  page has no server to send it to, its security policy blocks it from contacting any other
+  site, and it remembers nothing once closed.
+- **Try it** shows what your rules would do with an aircraft you describe, and which rule
+  decided.
+
+Save the downloaded file as `config/config.toml`, then:
+
+```bash
+chmod 600 config/config.toml
+docker compose run --rm bot check
+docker compose restart
+```
+
+<sub>For your own fork: on GitHub, open Settings, then Pages, choose **Deploy from a branch**,
+branch `main`, folder `/docs`, and save.</sub>
+
 ## Settings
 
 Everything is in `config/config.toml`. These are the ones you are most likely to
@@ -367,6 +393,7 @@ condition work. A copy older than `refresh` is replaced when the bot starts.
 |---|---|---|
 | `distance_alarm` | `"1.2 mi"` | Post aircraft that come closer than this |
 | `military_distance_alarm` | `"10 mi"` | The same for military aircraft in the air, Air Force One included. Leave it out to treat them like the rest |
+| `special_distance_alarm` | `"10 mi"` | The same for [special aircraft](#special-aircraft-specials) in the air. Leave it out to treat them like the rest |
 | `elevation_alarm_deg` | `50` | ...or that rise higher than this many degrees above the horizon |
 | `wait_updates` | `4` | Seconds out of the zone before it posts |
 
@@ -394,6 +421,7 @@ What counts as close enough is decided before the rules, by
 [[post.rules]]                    # a new rule starts here
 skip = true                       # DO: leave it out
 military = false                  # IF: it is not military
+special = false                   # AND IF: it is not a special aircraft
 airline = ["AAL", "DAL", "UAL"]   # AND IF: it is American, Delta or United
 ```
 
@@ -407,8 +435,8 @@ Every rule has two kinds of line:
 - **Separate lines mean AND.** All of them must be true.
 - **A list in `[ ]` means OR.** Any one of its items is enough.
 
-So the rule above says: leave it out if it is not military **and** it is American **or**
-Delta **or** United. To say OR between two different keywords, write two rules.
+So the rule above says: leave it out if it is not military **and** not special **and** it is
+American **or** Delta **or** United. To say OR between two different keywords, write two rules.
 
 The way a value is written depends on what it is:
 
@@ -430,29 +458,35 @@ counted.
 
 | Log number | If the aircraft... | Then |
 |---|---|---|
-| **0** | is flown by one of 25 everyday airlines, and is not military | **Skip** |
-| **1** | sent no callsign, is an airliner type, and is not military | **Skip**. Without a callsign the bot cannot tell the airline, so it goes by the type |
+| **0** | is flown by one of 25 everyday airlines, and is not military or special | **Skip** |
+| **1** | sent no callsign, is an airliner type, and is not military or special | **Skip**. Without a callsign the bot cannot tell the airline, so it goes by the type |
 | **2** | has a temporary ID like `~D10072` | **Skip**. These have no name or type, and are mostly aircraft the bot has already seen |
 | 3 | is one of the three presidential aircraft, by address | Add `#AirForceOne`, and start the text with "Air Force One" |
 | 4 | is military: listed as such, or with a US military address | Add `#Military` |
-| 5 | is a business jet, by type, and is not military | Add `#BizJet` |
-| 6 | is a flying boat or floatplane, by type | Add `#Seaplane` |
-| 7 | is a Caravan, and its owner's name sounds like a seaplane operator | Add `#Seaplane` |
-| 8 | has a type name in the database | Add it: "Boeing 737-800." |
-| 9 | has a known route | Use the text that includes the route |
-| 10 | is at 1,000 ft or lower | Add `#2CloseForComfort` |
-| 11 | is between 20,000 and 35,000 ft | Add `#UpInTheClouds` |
-| 12 | is at 35,000 ft or higher | Add `#WayTheHeckUpThere` |
-| 13 | is doing 300 to 500 mph | Add `#MovingQuickly` |
-| 14 | is doing 500 mph or more | Add `#FlyingFast` |
-| 15 | says it is a helicopter | Add `#Helicopter` |
+| 5 | is in the group `government` | Add `#Government` |
+| 6 | is in the group `foreign_military` | Add `#ForeignMilitary` |
+| 7 | is in the group `famous` | Add `#Famous` |
+| 8 | is in the group `liveries` | Add `#SpecialLivery` |
+| 9 | is in the group `brands`, `unusual` or `favorites` | Add `#Special` |
+| 10 | is a business jet, by type, and is not military | Add `#BizJet` |
+| 11 | is a flying boat or floatplane, by type | Add `#Seaplane` |
+| 12 | is a Caravan, and its owner's name sounds like a seaplane operator | Add `#Seaplane` |
+| 13 | is special | Add who it is: "Cirque du Soleil." |
+| 14 | has a type name in the database | Add it: "Boeing 737-800." |
+| 15 | has a known route | Use the text that includes the route |
+| 16 | is at 1,000 ft or lower | Add `#2CloseForComfort` |
+| 17 | is between 20,000 and 35,000 ft | Add `#UpInTheClouds` |
+| 18 | is at 35,000 ft or higher | Add `#WayTheHeckUpThere` |
+| 19 | is doing 300 to 500 mph | Add `#MovingQuickly` |
+| 20 | is doing 500 mph or more | Add `#FlyingFast` |
+| 21 | says it is a helicopter | Add `#Helicopter` |
 
 Three real flights, put through them:
 
 - **DAL1475** starts with `DAL`, so rule 0 skips it. Nothing else matters.
-- **PAT326**, an Army C-12 at 625 ft: no skip rule matches, so it is posted. Rules 4, 8 and
-  10 add `#Military`, "Beech C-12V Huron." and `#2CloseForComfort`.
-- **JSX883**: `JSX` is not on the list, so it is posted. Rules 8, 9 and 13
+- **PAT326**, an Army C-12 at 625 ft: no skip rule matches, so it is posted. Rules 4, 14
+  and 16 add `#Military`, "Beech C-12V Huron." and `#2CloseForComfort`.
+- **JSX883**: `JSX` is not on the list, so it is posted. Rules 14, 15 and 19
   add "Embraer ERJ-145.", the route `HPN-DJT` and `#MovingQuickly`.
 
 Order matters in one case only: when several matching rules have a `template`, the first one
@@ -460,6 +494,8 @@ is used. That is why Air Force One comes before the route rule. Every matching `
 `append` is added, and a skip rule works wherever you put it.
 
 #### Choosing airlines
+
+The [settings editor](#the-settings-editor) does all of this with tick boxes. By hand:
 
 An airline is the **first three letters of the callsign**: `DAL1475` is `DAL`. These are not
 the two letters on a ticket, so Delta is `DAL`, not `DL`. The callsign is in every post and
@@ -632,6 +668,64 @@ If `check` complains:
 | `unknown key(s)` | A misspelled keyword, such as `airlines` for `airline` |
 | `needs a tag, a template, an append or skip = true` | The rule says when, but not what to do |
 
+### Special aircraft: `[specials]`
+
+Some aircraft are worth a post whoever flies them: the King of Jordan's Gulfstream, a Royal
+Air Force transport, Cirque du Soleil's jet, or an airliner in a special livery. With a
+`[specials]` section, the bot recognises them, looks for them out to `special_distance_alarm`
+and can say who they are.
+
+```toml
+[specials]
+groups = ["government", "foreign_military", "famous", "brands", "liveries", "unusual"]
+```
+
+| Group | What is in it |
+|---|---|
+| `government` | Heads of state, royal flights, government departments and the United Nations |
+| `foreign_military` | Military aircraft of other countries. They are `#Military` as well |
+| `famous` | Jets of well-known people |
+| `brands` | Jets of well-known companies, teams and churches |
+| `liveries` | Airliners in a special livery |
+| `unusual` | NASA, test aircraft, airships, aerobatic teams and other rare sights |
+| `historic` | Warbirds and other historic aircraft |
+| `executive` | Other large private and company jets |
+| `police`, `medical`, `firefighting`, `coastguard` | What they say. Near a city, these can be many |
+
+**Where they come from.** Liveries are in [`docs/liveries.csv`](docs/liveries.csv), a short list
+kept in this repository, each with its source. No open list of them exists, and liveries come
+and go, so it needs looking after: add a line and push, and the bot has it at its next restart,
+once its copy is a day old. Everything else comes from
+[plane-alert-db](https://github.com/sdr-enthusiasts/plane-alert-db), about 17,000 aircraft
+picked by hand by the SDR-Enthusiasts
+([ODbL](https://opendatacommons.org/licenses/odbl/1-0/)).
+
+**Add your own**, by registration or by address. These count before the lists:
+
+```toml
+[[specials.aircraft]]
+registration = "N12345"
+name = "The neighbour's Cessna"
+```
+
+They are in the group `favorites`, unless you give another with `group = "..."`. To leave an
+aircraft out, add `exclude = ["N12345"]` under `[specials]`.
+
+**In the rules.** `special = true` matches any of them, and `special_group = ["government"]`
+those in a group. `${special}` is who they are. The skip rules for airliners need
+`special = false`, as they have `military = false`, or a Delta jet in a special livery is
+skipped for being Delta.
+
+**Famous people and X.** In December 2022, X banned sharing people's live location and
+suspended @ElonJet and other accounts that tracked jets. Posting one there could cost you the
+account, so keep them off it, in the `[x]` section:
+
+```toml
+never_tagged = ["#Famous"]
+```
+
+This wins over `only_tagged`: without it, the same jet could go out as a `#BizJet`.
+
 ### The map: `[render]`
 
 | Setting | Starter value | Meaning |
@@ -779,6 +873,7 @@ moment becomes a **sighting**, which the rules then post or skip.
 | `distance_alarm` | Required | The zone's radius |
 | `elevation_alarm_deg` | Required | Or anything higher above the horizon than this, however far |
 | `military_distance_alarm` | Same as `distance_alarm` | A larger radius for military aircraft in the air. Parked ones are ignored. Needs `[aircraft_db]`, or a receiver that knows which aircraft are military |
+| `special_distance_alarm` | Same as `distance_alarm` | A larger radius for the aircraft on the `[specials]` lists, in the air |
 | `wait_updates` | `4` | Readings out of the zone before the sighting is complete. With `poll_interval = "1 s"`, that is 4 seconds |
 | `max_position_age` | `"30 s"` | A position older than this counts as gone, so an aircraft that fades out inside the zone is still posted |
 
@@ -800,6 +895,30 @@ are what a receiver such as PiAware does not send. Anything the receiver does se
 | `path` | `DATA/aircraft.sqlite` | Where the copy is kept |
 | `refresh` | `"30 d"` | A copy older than this is replaced when the bot starts |
 | `timeout` | `"2 min"` | Longest the download may take |
+
+### `[specials]`: special aircraft
+
+The section being there turns it on. See [Special aircraft](#special-aircraft-specials).
+
+| Setting | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | `false` keeps the section but turns it off |
+| `groups` | `["government", "foreign_military", "famous", "brands", "liveries", "unusual"]` | Which groups count |
+| `exclude` | None | Registrations or addresses that never count |
+| `refresh` | `"1 d"` | Copies older than this are replaced when the bot starts |
+| `url` | plane-alert-db's CSV on GitHub | Where to download the main list |
+| `liveries_url` | `docs/liveries.csv` of this repository | Where to download the liveries |
+| `path` | `DATA/specials.csv` | Where the main list is kept |
+| `liveries_path` | `DATA/liveries.csv` | Where the liveries are kept |
+| `timeout` | `"60 s"` | Longest each download may take |
+
+Each `[[specials.aircraft]]` block adds one aircraft:
+
+| Key | Default | What it does |
+|---|---|---|
+| `registration`, `icao` | One is required | Which aircraft: `"N12345"`, or its address in six hex digits |
+| `name` | Required | What `${special}` says |
+| `group` | `"favorites"` | One of the groups above, or a new one |
 
 ### `[web]`: the status page
 
@@ -951,6 +1070,8 @@ The order matters only for `template`, so put special cases before general ones.
 | `seen_min`, `seen_max` | How many times it has been posted, this time included |
 | `military` | `true`: listed as military, or a US military address. `false`: not |
 | `interesting` | The database marks it interesting: government, test or celebrity |
+| `special` | It is on one of the [special aircraft](#special-aircraft-specials) lists |
+| `special_group` | It is in one of these groups: `["government", "liveries"]` |
 | `anonymous` | It has a temporary ID such as `~D10072`, with no real address |
 | `on_ground` | It is on the ground |
 | `callsign_known` | It sent a callsign |
@@ -974,6 +1095,7 @@ shared `[post]` setting for that account alone:
 | `hashtags` | `[post] hashtags` | This account's own hashtags |
 | `[[bluesky.rules]]` and so on | `[[post.rules]]` | This account's own tag and template rules, replacing all the shared ones. Skip rules may only be in `[[post.rules]]`, so a sighting is posted everywhere or nowhere |
 | `only_tagged` | Everything | Post only sightings that matched a rule with one of these tags. Each must be a `tag` of a rule |
+| `never_tagged` | None | Never post a sighting that matched a rule with one of these tags, even if it has one of `only_tagged` |
 
 **`[bluesky]`**
 
@@ -1039,6 +1161,7 @@ as `?`.
 | `${owner_raw}` | As the database spells it |
 | `${airline}` | The airline flying the callsign |
 | `${operator}` | The airline, else the owner |
+| `${special}` | Who or what makes it [special](#special-aircraft-specials): `Cirque du Soleil` |
 | `${year}` | Year built |
 | `${category}` | What it says it is: `light`, `large`, `heavy`, `helicopter` |
 | `${dist_mi}`, `${dist_km}`, `${dist_nm}` | Closest distance in statute miles, kilometres, nautical miles |
