@@ -186,8 +186,37 @@ docker compose up -d --build
 Your settings, log and images are not touched. Old image layers pile up over time;
 `docker image prune` removes the unused ones.
 
-Now and then, compare `deploy/config.classic.toml` with your own `config.toml` for
-new settings. Anything you leave out uses its default.
+### Adding new settings to your config
+
+You don't have to: a setting that isn't in your `config.toml` uses its default, so an old
+file keeps working after an update. To see what there is to set, with an explanation of
+each, run this after the `git pull`:
+
+```bash
+cd ~/AboveRiverdale
+python3 update-config.py
+```
+
+It lists the settings your file doesn't mention and asks before it changes anything. Then
+it adds them under their own sections as comments, so nothing changes until you turn one
+on. Your own lines, rules, keys and comments stay as they are, and the old file is kept
+next to it as `config.toml.bak_` with the date and time.
+
+To turn a setting on, remove the `# ` in front of it, and in front of its `[section]` if
+that is a comment too. Put your own value in place of any `"..."`, then check the file and
+restart:
+
+```bash
+docker compose run --rm bot check
+docker compose restart
+```
+
+- The first run adds a lot, as it covers every setting there is. Later runs add only what
+  is new.
+- A setting you delete is offered again next time. One you leave as a comment is not.
+- It does not add [rules](#choosing-what-to-post-the-rules). For new ones, look in
+  `deploy/config.classic.toml`.
+- `python3 update-config.py --yes` skips the question. It needs Python 3.11 or newer.
 
 ### Bringing in updates from AboveTustin
 
