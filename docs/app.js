@@ -190,7 +190,7 @@ const PAGES = {
   specials: ["Special aircraft", specialsPage],
   accounts: ["Accounts", accountsPage],
   text: ["Post text", textPage],
-  map: ["Map", mapPage],
+  map: ["Map and photo", mapPage],
   try: ["Try it", tryPage],
   rules: ["All rules", rulesPage],
   settings: ["Every setting", settingsPage],
@@ -408,9 +408,14 @@ function textPage() {
 }
 
 function mapPage() {
+  const photo = el("select", { id: "photo" }, [["none", "No photo"], ["after", "After the map"], ["before", "Before the map"]].map(([v, t]) => el("option", { value: v }, t)));
+  photo.value = doc.get("post", "photo") ?? "none";
+  photo.onchange = () => { put("post", "photo", photo.value === "none" ? undefined : photo.value); changed(); };
   return [
-    heading("Map", "The picture in each post."),
-    panel(null, null, el("div.row", {},
+    heading("Map and photo", "The pictures in each post."),
+    panel("Photo of the aircraft", "A photo of that same aircraft from planespotters.net, when they have one, with credit to the photographer. It needs your contact, on the Receiver page. X gets it only if its links are on, because the credit is a link.",
+      el("div.row", {}, el("div.field", {}, el("label", { for: "photo" }, "Add a photo"), photo))),
+    panel("Map", null, el("div.row", {},
       field("Post a map", "render", "enabled"),
       field("Style", "render", "style", "classic is the 2018 look and needs nothing else. tar1090 needs a tar1090 page"),
       field("Zoom", "render", "zoom", "One more is twice as close"),

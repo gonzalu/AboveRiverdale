@@ -269,7 +269,7 @@ export function problems(doc, schema) {
     }
   }
   if (doc.find("threads") && !doc.find("bluesky") && (doc.get("threads", "images") ?? "bluesky") === "bluesky") say("accounts", "Threads", "takes its images from the Bluesky post. Turn Bluesky on, or set images to none");
-  if ((doc.get("post", "photo") ?? "none") !== "none" && !doc.get("render", "operator_contact")) say("text", "Photo", "needs a contact, on the Receiver page");
+  if ((doc.get("post", "photo") ?? "none") !== "none" && !doc.get("render", "operator_contact")) say("map", "Photo", "needs a contact, on the Receiver page");
   return out;
 }
 
