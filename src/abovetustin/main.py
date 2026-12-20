@@ -6,6 +6,7 @@ import argparse
 import logging
 import os
 import secrets
+import signal
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -63,6 +64,8 @@ Enrich = Callable[[Sighting], Sighting]
 FindPhoto = Callable[[Sighting], Photo | None]
 #: Why a sighting should be logged but not posted, or None to post it.
 Skip = Callable[[Sighting], str | None]
+#: Whether to put off drawing a sighting that has been waited on this many seconds.
+Hold = Callable[[Sighting, float], bool]
 
 
 def poll_loop(
@@ -78,7 +81,9 @@ def poll_loop(
     photo: FindPhoto | None = None,
     record: Record | None = None,
     when_idle: Callable[[], None] | None = None,
+    hold: Hold | None = None,
     sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
     max_polls: int | None = None,
 ) -> int:
     """Poll ``fetch`` every ``interval_s``, feed the tracker, pass each
@@ -92,60 +97,98 @@ def poll_loop(
     logged and skipped; a failing sink is logged and the others still run.
     ``when_idle`` runs on polls where nothing is being tracked, for
     housekeeping that would disturb a track.
+
+    A sighting to be posted that ``hold`` says to wait for, given the seconds
+    waited so far, is drawn and posted later, after the first poll where
+    ``hold`` says no more. The polls go on meanwhile, so the map sees the
+    aircraft fly on. When the loop ends, however it ends, what is still
+    waiting is drawn and posted at once.
     """
     sightings = 0
     polls = 0
     last_observed_at = None
-    while max_polls is None or polls < max_polls:
-        polls += 1
-        try:
-            snapshot = fetch()
-        except Exception as exc:
-            log.warning("fetch failed: %s", exc)
-            sleep(interval_s)
-            continue
+    waiting: list[tuple[Sighting, float]] = []
 
-        if snapshot.observed_at != last_observed_at:
-            last_observed_at = snapshot.observed_at
-            tracked_before = {s.closest.hex for s in tracker.in_progress()}
-            completed = tracker.update(snapshot.aircraft)
-            for provisional in tracker.in_progress():
-                if provisional.closest.hex not in tracked_before:
-                    log.info("tracking %s", summary(provisional))
-            for sighting in completed:
-                sightings += 1
-                if enrich is not None:
-                    sighting = enrich(sighting)
-                reason = None if skip is None else skip(sighting)
-                if reason is not None:
-                    log.info("sighting %s, not posted: matches %s", summary(sighting), reason)
-                    post = Post(sighting, skipped_by=reason)
-                else:
-                    if enrich_posted is not None:
-                        sighting = enrich_posted(sighting)
-                    log.info("sighting %s", summary(sighting))
-                    post = Post(
-                        sighting,
-                        render(sighting) if render is not None else None,
-                        photo(sighting) if photo is not None else None,
-                    )
-                posts: Manifest = {}
-                for sink in sinks:
-                    try:
-                        went = sink(post)
-                    except Exception:
-                        log.exception("sink %r failed", sink)
-                        continue
-                    if went:
-                        posts.update(went)
-                if record is not None:
-                    try:
-                        record(post, posts)
-                    except Exception:
-                        log.exception("recording the sighting failed")
-            if when_idle is not None and not tracker.in_progress():
-                when_idle()
-        sleep(interval_s)
+    def deliver(post: Post) -> None:
+        posts: Manifest = {}
+        for sink in sinks:
+            try:
+                went = sink(post)
+            except Exception:
+                log.exception("sink %r failed", sink)
+                continue
+            if went:
+                posts.update(went)
+        if record is not None:
+            try:
+                record(post, posts)
+            except Exception:
+                log.exception("recording the sighting failed")
+
+    def draw(sighting: Sighting) -> None:
+        deliver(
+            Post(
+                sighting,
+                render(sighting) if render is not None else None,
+                photo(sighting) if photo is not None else None,
+            )
+        )
+
+    def take(sighting: Sighting) -> None:
+        if enrich is not None:
+            sighting = enrich(sighting)
+        reason = None if skip is None else skip(sighting)
+        if reason is not None:
+            log.info("sighting %s, not posted: matches %s", summary(sighting), reason)
+            deliver(Post(sighting, skipped_by=reason))
+            return
+        if enrich_posted is not None:
+            sighting = enrich_posted(sighting)
+        log.info("sighting %s", summary(sighting))
+        if render is not None and hold is not None and hold(sighting, 0.0):
+            log.info("waiting for a longer trail before drawing %s", sighting.closest.ident)
+            waiting.append((sighting, clock()))
+        else:
+            draw(sighting)
+
+    def due() -> None:
+        now = clock()
+        for item in list(waiting):
+            sighting, since = item
+            if hold is None or not hold(sighting, now - since):
+                waiting.remove(item)
+                log.info("drawing %s after %.0f s", sighting.closest.ident, now - since)
+                draw(sighting)
+
+    try:
+        while max_polls is None or polls < max_polls:
+            polls += 1
+            try:
+                snapshot = fetch()
+            except Exception as exc:
+                log.warning("fetch failed: %s", exc)
+            else:
+                if snapshot.observed_at != last_observed_at:
+                    last_observed_at = snapshot.observed_at
+                    tracked_before = {s.closest.hex for s in tracker.in_progress()}
+                    completed = tracker.update(snapshot.aircraft)
+                    for provisional in tracker.in_progress():
+                        if provisional.closest.hex not in tracked_before:
+                            log.info("tracking %s", summary(provisional))
+                    for sighting in completed:
+                        sightings += 1
+                        take(sighting)
+                    if when_idle is not None and not tracker.in_progress() and not waiting:
+                        when_idle()
+            due()
+            sleep(interval_s)
+    finally:
+        while waiting:
+            sighting, _ = waiting.pop(0)
+            try:
+                draw(sighting)
+            except Exception:
+                log.exception("posting %s on the way out failed", sighting.closest.ident)
     return sightings
 
 
@@ -344,6 +387,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             return "post.repeat_after"
         return reason
 
+    def stop(signum: int, frame: object) -> None:
+        raise KeyboardInterrupt  # so that a sighting waiting for its map is still posted
+
+    signal.signal(signal.SIGTERM, stop)
     photos = None if cfg.photos is None else PhotoLookup(cfg.photos)
     find_photo = None if photos is None or cfg.post.photo == "none" else _find_photo(photos)
     try:
@@ -378,6 +425,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 render=lambda s: _render_or_none(drawn, s, photos),
                 photo=find_photo,
                 record=record,
+                hold=lambda s, waited_s: drawn.wants_more(s.closest.hex, waited_s),
             )
         else:
             with Tar1090Renderer(cfg.render, cfg.receiver) as renderer:

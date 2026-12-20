@@ -422,6 +422,11 @@ function mapPage() {
       field("Width in pixels", "render", "width_px"),
       field("Height in pixels", "render", "height_px"),
       field("Range rings", "render", "ring_distances", "Such as 1 km, 5 km, 10 km", { short: "1 mi, 2 mi, 5 mi" }))),
+    panel("The posted aircraft", "For the classic style.",
+      el("div.row", {},
+        field("Mark it with a yellow disc", "render", "marker"),
+        field("Wait for a longer trail, at most", "render", "trail_wait", "Such as 60 s. For an aircraft that has just taken off. 0 s draws at once"),
+        field("A trail this long needs no wait", "render", "trail_length"))),
     panel("Your privacy", "The usual map is centred on a nearby point, not on your home.",
       el("div.row", {}, field("Show my exact position", "render", "show_receiver"), field("Centre the map on", "render", "center", "grid is the nearby point. receiver is your exact position"))),
   ];

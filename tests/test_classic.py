@@ -53,11 +53,10 @@ class FakeCache:
         return b"png"
 
 
-def renderer(cache=None, **overrides):
+def renderer(cache=None, classic_config=None, **overrides):
     config = RenderConfig(url="", width_px=816, height_px=720, **overrides)
-    return ClassicRenderer(
-        config, ClassicConfig(cache_dir=Path("unused")), RECEIVER, cache=cache or FakeCache()
-    )
+    own = ClassicConfig(cache_dir=Path("unused"), **(classic_config or {}))
+    return ClassicRenderer(config, own, RECEIVER, cache=cache or FakeCache())
 
 
 def drawn(r, *snapshots, hex_code="a6b4f7"):
@@ -115,6 +114,10 @@ class TestMap:
     def test_dot_and_a_ring_per_distance(self):
         page = drawn(renderer(ring_distances_m=(1000.0, 5000.0)), [sample()])
         assert page.count("<circle") - page.count('class="marker"') == 3
+
+    def test_the_marker_can_be_turned_off(self):
+        page = drawn(renderer(classic_config={"marker": False}), [sample()])
+        assert 'class="marker"' not in page
 
     def test_the_sighted_aircraft_is_marked_and_drawn_on_top(self):
         page = drawn(renderer(), [sample(), sample(hex_code="a00001", lat_deg=33.76)])
@@ -287,3 +290,39 @@ class TestDatabase:
         database = SkyAwareDatabase("http://pi/db/")
         database._file = unreachable
         assert database.lookup("a6b4f7") == ("N531JL", None)
+
+
+class TestWaitingForTrail:
+    WAIT = {"trail_wait_s": 60.0, "trail_length_m": 5000.0}
+
+    def test_a_short_trail_is_waited_on(self):
+        r = renderer(classic_config=self.WAIT)
+        r.observe([sample(0, lat_deg=33.75)], START)
+        r.observe([sample(5, lat_deg=33.76)], START + timedelta(seconds=5))  # about 1 km
+        assert r.wants_more("a6b4f7", 10.0)
+        assert not r.wants_more("a6b4f7", 60.0)
+
+    def test_a_long_trail_is_drawn_at_once(self):
+        r = renderer(classic_config=self.WAIT)
+        r.observe([sample(0, lat_deg=33.70)], START)
+        r.observe([sample(5, lat_deg=33.75)], START + timedelta(seconds=5))  # about 5.5 km
+        assert not r.wants_more("a6b4f7", 0.0)
+
+    def test_an_aircraft_gone_quiet_is_drawn_at_once(self):
+        r = renderer(classic_config=self.WAIT)
+        r.observe([sample(0)], START)
+        other = sample(30, hex_code="a00001")
+        r.observe([other], other.observed_at)
+        assert not r.wants_more("a6b4f7", 0.0)
+
+    def test_an_aircraft_still_listed_but_not_heard_is_drawn_at_once(self):
+        r = renderer(classic_config=self.WAIT)
+        r.observe([sample(0)], START)
+        r.observe([sample(5, seen_pos_s=20.0)], START + timedelta(seconds=5))
+        assert not r.wants_more("a6b4f7", 0.0)
+
+    def test_off_by_default(self):
+        r = renderer()
+        r.observe([sample(0)], START)
+        assert not r.wants_more("a6b4f7", 0.0)
+        assert not r.wants_more("unknown", 0.0)

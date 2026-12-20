@@ -79,6 +79,80 @@ def test_one_pass_reaches_every_sink():
     assert sleeps == [0.5] * 5
 
 
+class Clock:
+    """A clock that moves a second each time the loop sleeps."""
+
+    def __init__(self):
+        self.now = 0.0
+
+    def sleep(self, seconds):
+        self.now += 1.0
+
+
+def test_a_held_sighting_is_drawn_once_hold_says_enough(caplog):
+    source = FakeSource(snapshots(800.0, None, None, None, None, None, None))
+    clock, seen, asked = Clock(), [], []
+
+    def hold(sighting, waited_s):
+        asked.append(waited_s)
+        return waited_s < 3.0
+
+    with caplog.at_level(logging.INFO, logger="abovetustin"):
+        main.poll_loop(
+            source,
+            Tracker(CONFIG),
+            [lambda p: seen.append((clock.now, p))],
+            interval_s=1,
+            render=lambda s: IMAGE,
+            hold=hold,
+            sleep=clock.sleep,
+            clock=lambda: clock.now,
+            max_polls=7,
+        )
+    assert [(when, p.image) for when, p in seen] == [(5.0, IMAGE)]
+    assert asked[0] == 0.0 and asked[-1] == 3.0
+    assert "waiting for a longer trail before drawing TEST001" in caplog.text
+
+
+def test_what_is_still_held_goes_out_when_the_loop_ends():
+    source = FakeSource(snapshots(800.0, None, None))
+
+    def fetch():
+        if not source.items:
+            raise KeyboardInterrupt  # what docker stop now sends
+        return source()
+
+    seen = []
+    with pytest.raises(KeyboardInterrupt):
+        main.poll_loop(
+            fetch,
+            Tracker(CONFIG),
+            [seen.append],
+            interval_s=0,
+            render=lambda s: IMAGE,
+            hold=lambda s, waited_s: True,
+            sleep=lambda _: None,
+        )
+    assert [p.image for p in seen] == [IMAGE]
+
+
+def test_skipped_sightings_are_not_held():
+    source = FakeSource(snapshots(800.0, None, None))
+    seen = []
+    main.poll_loop(
+        source,
+        Tracker(CONFIG),
+        [seen.append],
+        interval_s=0,
+        skip=lambda s: "post.rules[0]",
+        render=lambda s: IMAGE,
+        hold=lambda s, waited_s: True,
+        sleep=lambda _: None,
+        max_polls=3,
+    )
+    assert [p.skipped_by for p in seen] == ["post.rules[0]"]
+
+
 def test_enrich_runs_before_render_and_sinks(caplog):
     from dataclasses import replace
 

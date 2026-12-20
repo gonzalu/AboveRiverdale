@@ -84,6 +84,14 @@ enabled = true
 # For the classic style: registrations and types from SkyAware's database, and
 # the map tiles, which are kept in cache_dir for a month.
 # aircraft_db_url = "http://localhost/skyaware/db/"
+# Also for the classic style: a yellow disc under the sighted aircraft (true,
+# the default, or false), and how long to wait before drawing an aircraft whose
+# trail is shorter than trail_length, such as one that has just taken off. The
+# sighting is decided and logged as usual; only the image and the post wait, while
+# it flies on. "0 s", the default, draws at once.
+# marker = true
+# trail_wait = "60 s"
+# trail_length = "5 km"
 # tile_url = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 # attribution = "© OpenStreetMap contributors"
 # cache_dir = "~/.local/share/abovetustin/map-cache"

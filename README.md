@@ -766,11 +766,23 @@ This wins over `only_tagged`: without it, the same jet could go out as a `#BizJe
 | `center` | `"grid"` | `"track"` fits the whole trail; `"aircraft"` centres on the aircraft |
 | `show_receiver` | `false` | See below |
 | `tile_url`, `attribution` | OpenStreetMap | Use another map |
+| `marker` | Not in the file: `true` | The yellow disc under the posted aircraft. `false` leaves it out |
+| `trail_wait`, `trail_length` | Not in the file: `"0 s"`, `"5 km"` | See below |
 
 **Your location.** With `show_receiver = false` the dot, the rings and the card's
 "Distance from Site" use a nearby grid point, not your antenna. Set it to `true` for
 your exact position, as in the 2018 posts. Either way, the "mi away" in the post text
 is measured from your real position, so many posts together do hint at where you are.
+
+**Waiting for a longer trail.** Most aircraft have a long trail by the time they are
+posted, as the map keeps everything the receivers heard of them, from long before they
+came near. One that has just taken off nearby has hardly any, and its trail hides under
+its own icon. With `trail_wait = "60 s"`, the bot waits up to a minute before drawing
+an aircraft whose trail is shorter than `trail_length`, while it flies on. It decides
+and logs the sighting as usual, and only the picture and the post come later. An aircraft
+that goes quiet is drawn at once with what there is, and so is any still waiting when the
+bot stops. The map and the card then show where the aircraft was when it was drawn, a
+little farther on, while the post's text keeps its closest approach.
 
 **Aircraft colours** show altitude: orange is low, then green, blue, and magenta is
 high. Dark green is on the ground. A dashed trail means the signal was lost for more
@@ -998,6 +1010,9 @@ starts them over.
 | `attribution` | `"© OpenStreetMap contributors"` | Classic | Credit printed on the map. Change it with `tile_url` |
 | `cache_dir` | `DATA/map-cache` | Classic | Downloaded tiles, kept for a month |
 | `aircraft_db_url` | None | Classic | SkyAware's database, such as `"http://YOUR-PI/skyaware/db/"`, for registrations and types on the card |
+| `marker` | `true` | Classic | A yellow disc under the posted aircraft, so it stands out among the rest |
+| `trail_wait` | `"0 s"` | Classic | Wait up to this long to draw an aircraft with a trail shorter than `trail_length`, while it flies on. `"0 s"` draws at once. See [Waiting for a longer trail](#the-map-render) |
+| `trail_length` | `"5 km"` | Classic | A trail this long needs no wait |
 | `url` | `"http://localhost/tar1090/"` | tar1090 | The tar1090 page to screenshot |
 | `info_panel` | `false` | tar1090 | Keep tar1090's panel with registration, route and photo |
 | `photo_source` | `"planespotting"` | tar1090 | The panel's photo: `"planespotting"` (mostly Europe, no setup), `"planespotters"` (worldwide, needs `operator_contact`) or `"none"` |
@@ -1282,7 +1297,8 @@ for `tracking ...` lines, or set `distance_alarm = "8 mi"` for an hour and resta
 sighting goes out without an image, and the next one tries again.
 
 **The trail is short**: the bot only knows what it has seen since it started. Trails
-fill out a few minutes after a restart.
+fill out a few minutes after a restart. An aircraft that has just taken off has little
+trail too; `trail_wait` under `[render]` gives it time.
 
 **A landing aircraft shows a negative altitude**: ADS-B altitude is not corrected for
 the day's air pressure, so it can be a few hundred feet off.

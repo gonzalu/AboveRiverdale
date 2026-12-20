@@ -336,6 +336,9 @@ def parse(text: str) -> Config:
                 tile_url=render.string("tile_url", DEFAULT_TILE_URL),
                 attribution=render.string("attribution", DEFAULT_ATTRIBUTION),
                 aircraft_db_url=render.string("aircraft_db_url", ""),
+                marker=render.boolean("marker", True),
+                trail_wait_s=render.quantity("trail_wait", "s", "0 s"),
+                trail_length_m=render.quantity("trail_length", "m", "5 km"),
             )
             if render.boolean("enabled", True)
             and render.choice("style", ("tar1090", "classic"), "tar1090") == "classic"

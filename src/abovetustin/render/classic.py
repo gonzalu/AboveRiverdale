@@ -45,6 +45,8 @@ FLAG_URL = "https://flagcdn.com/w40/{iso}.png"
 VANISH_AFTER_S = 60.0
 #: Its trail is kept longer, in case it comes back.
 FORGET_AFTER_S = 300.0
+#: An aircraft not heard for this long is drawn without waiting for more trail.
+QUIET_AFTER_S = 15.0
 #: A hole in the trail longer than this is drawn dashed.
 TRAIL_GAP_S = 30.0
 MAX_TRAIL_POINTS = 4000
@@ -124,6 +126,12 @@ class ClassicConfig:
     attribution: str = DEFAULT_ATTRIBUTION
     #: SkyAware's aircraft database, e.g. ``http://pi/skyaware/db/``; "" for none.
     aircraft_db_url: str = ""
+    #: Draw a yellow disc under the sighted aircraft.
+    marker: bool = True
+    #: Put off drawing an aircraft whose trail is shorter than trail_length_m for
+    #: up to this long, while it flies on. 0 draws at once.
+    trail_wait_s: float = 0.0
+    trail_length_m: float = 5000.0
 
 
 @dataclass(slots=True)
@@ -173,6 +181,21 @@ class ClassicRenderer:
         for code in gone:
             del self._planes[code]
 
+    def wants_more(self, hex_code: str, waited_s: float) -> bool:
+        """Whether to wait longer before drawing ``hex_code``: while its trail is
+        shorter than ``trail_length_m``, it was heard lately, and it has been
+        waited on for less than ``trail_wait_s``."""
+        plane = self._planes.get(hex_code)
+        if plane is None or waited_s >= self.classic.trail_wait_s:
+            return False
+        now = max(p.latest.observed_at for p in self._planes.values())
+        # The receiver keeps listing an aircraft for a while after its last position.
+        if _age_s(plane.latest, now) + (plane.latest.seen_pos_s or 0.0) > QUIET_AFTER_S:
+            return False
+        points = [where for _, where in plane.trail]
+        length_m = sum(geomath.distance_m(a, b) for a, b in zip(points, points[1:], strict=False))
+        return length_m < self.classic.trail_length_m
+
     def render(self, hex_code: str, position: LatLonDeg, photo: Photo | None = None) -> MapImage:
         """Image of the map with ``hex_code`` selected. ``position`` is its
         closest approach, where ``center = "aircraft"`` puts the frame. The
@@ -209,7 +232,7 @@ class ClassicRenderer:
             *_site_svg(self.site, self.config.ring_distances_m, place),
             *_trail_svg(list(selected.trail), place),
             *(_plane_svg(a, place, selected=False) for a in others),
-            _marker_svg(selected.latest, place),
+            *([_marker_svg(selected.latest, place)] if self.classic.marker else []),
             _plane_svg(selected.latest, place, selected=True),
         ]
         country = country_of(hex_code)

@@ -259,6 +259,21 @@
     "default": "None",
     "help": "SkyAware's database, such as `\"http://YOUR-PI/skyaware/db/\"`, for registrations and types on the card"
    },
+   "marker": {
+    "type": "switch",
+    "default": "true",
+    "help": "A yellow disc under the posted aircraft, so it stands out among the rest"
+   },
+   "trail_wait": {
+    "type": "time",
+    "default": "\"0 s\"",
+    "help": "Wait up to this long to draw an aircraft with a trail shorter than `trail_length`, while it flies on. `\"0 s\"` draws at once. See Waiting for a longer trail"
+   },
+   "trail_length": {
+    "type": "distance",
+    "default": "\"5 km\"",
+    "help": "A trail this long needs no wait"
+   },
    "url": {
     "type": "text",
     "default": "\"http://localhost/tar1090/\"",
