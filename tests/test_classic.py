@@ -114,7 +114,13 @@ class TestMap:
 
     def test_dot_and_a_ring_per_distance(self):
         page = drawn(renderer(ring_distances_m=(1000.0, 5000.0)), [sample()])
-        assert page.count("<circle") == 3
+        assert page.count("<circle") - page.count('class="marker"') == 3
+
+    def test_the_sighted_aircraft_is_marked_and_drawn_on_top(self):
+        page = drawn(renderer(), [sample(), sample(hex_code="a00001", lat_deg=33.76)])
+        assert page.count('class="marker"') == 1
+        marker = page.index('class="marker"')
+        assert page.index("<path") < marker < page.rindex("<path")  # over the rest, under it
 
     def test_trail_is_dashed_across_a_gap(self):
         r = renderer()

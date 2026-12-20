@@ -48,6 +48,8 @@ FORGET_AFTER_S = 300.0
 #: A hole in the trail longer than this is drawn dashed.
 TRAIL_GAP_S = 30.0
 MAX_TRAIL_POINTS = 4000
+#: The disc that marks the sighted aircraft.
+MARKER_RADIUS_PX = 22
 #: Below this climb or descent rate the altitude gets no arrow.
 LEVEL_M_PER_S = units.m_per_s_from_ft_per_min(250)
 
@@ -207,6 +209,7 @@ class ClassicRenderer:
             *_site_svg(self.site, self.config.ring_distances_m, place),
             *_trail_svg(list(selected.trail), place),
             *(_plane_svg(a, place, selected=False) for a in others),
+            _marker_svg(selected.latest, place),
             _plane_svg(selected.latest, place, selected=True),
         ]
         country = country_of(hex_code)
@@ -458,6 +461,16 @@ def _trail_svg(trail: Sequence[tuple[datetime, LatLonDeg]], place: Place) -> lis
         + f' points="{" ".join(f"{x:.1f},{y:.1f}" for x, y in points)}"/>'
         for gap, points in runs
     ]
+
+
+def _marker_svg(aircraft: Aircraft, place: Place) -> str:
+    """A yellow disc under the sighted aircraft, so it stands out among the rest
+    even with no trail behind it."""
+    x, y = place((aircraft.lat_deg, aircraft.lon_deg))
+    return (
+        f'<circle class="marker" cx="{x:.1f}" cy="{y:.1f}" r="{MARKER_RADIUS_PX}" '
+        'fill="#ffd400" fill-opacity="0.55" stroke="#000" stroke-width="1.5"/>'
+    )
 
 
 def _plane_svg(aircraft: Aircraft, place: Place, selected: bool) -> str:
