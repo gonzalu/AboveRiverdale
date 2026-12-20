@@ -46,6 +46,7 @@ def example(key: str, spec: dict) -> list[str]:
     """The comment lines that offer one setting."""
     default = re.sub(r'^("[^"]*") \(.*\)$', r"\1", spec["default"])
     help_text = spec["help"]
+    note = "  # default"
     try:
         tomllib.loads(f"{key} = {default}")
     except tomllib.TOMLDecodeError:  # words, such as "Required" or "The computer's"
@@ -53,7 +54,8 @@ def example(key: str, spec: dict) -> list[str]:
             words = default.removeprefix("Not in the file: ")
             help_text += f". {words}" if words.startswith("Required") else f". Default: {words}"
         default = '["..."]' if spec["type"] == "list" else '"..."'
-    return [f"# {key} = {default}"] + [
+        note = "  # put your value here"
+    return [f"# {key} = {default}{note}"] + [
         f"#   {line}" for line in textwrap.wrap(help_text, 88, break_on_hyphens=False)
     ]
 
@@ -120,7 +122,10 @@ def update(text: str, settings: dict, today: str) -> tuple[str, dict[str, list[s
         if not new:
             continue
         added[section] = new
-        block = [f'# Added by update-config.py on {today}. Remove the "# " to use a setting.']
+        block = [
+            f"# Added by update-config.py on {today}. Each is shown with its default, so",
+            '# to use one, remove the "# " and change the value.',
+        ]
         if section not in place:
             block.append(f"# [{section}]")
         for key in new:

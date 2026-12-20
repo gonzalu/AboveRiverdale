@@ -202,9 +202,11 @@ it adds them under their own sections as comments, so nothing changes until you 
 on. Your own lines, rules, keys and comments stay as they are, and the old file is kept
 next to it as `config.toml.bak_` with the date and time.
 
-To turn a setting on, remove the `# ` in front of it, and in front of its `[section]` if
-that is a comment too. Put your own value in place of any `"..."`, then check the file and
-restart:
+Each one is shown with its default value, marked `# default`, so taking away the `# `
+alone changes nothing. To use a setting, remove the `# ` in front of it, and in front of
+its `[section]` if that is a comment too, and change the value. For example,
+`# trail_wait = "0 s"` becomes `trail_wait = "60 s"`. Put your own value in place of any
+`"..."`. Then check the file and restart:
 
 ```bash
 docker compose run --rm bot check
