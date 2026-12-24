@@ -1,4 +1,5 @@
 import json
+from urllib.error import HTTPError
 
 import pytest
 
@@ -145,3 +146,24 @@ def test_thumbnail_size_is_unknown_without_a_height():
 def test_unusable_answers_are_none(doc):
     fetch = FakeFetch({API: (json.dumps(doc).encode(), "application/json")})
     assert PhotoLookup(PhotoConfig(contact="x@y.z"), fetch).lookup("ac4d05") is None
+
+
+def test_the_web_page_waits_between_aircraft_and_takes_a_break_when_refused():
+    clock, slept = [0.0], []
+
+    def sleep(seconds):
+        slept.append(seconds)
+        clock[0] += seconds
+
+    refused = HTTPError("u", 429, "Too Many Requests", {}, None)
+    base = "https://api.planespotters.net/pub/photos/hex/"
+    none = (b'{"photos": []}', "application/json")
+    fetch = FakeFetch({f"{base}A1": none, f"{base}A2": refused, f"{base}A3": none})
+    lookup = PhotoLookup(PhotoConfig(contact="x"), fetch, lambda: clock[0], 2.0, sleep)
+    for address in ("a1", "a1", "a2", "a3"):
+        assert lookup.lookup(address) is None
+    assert slept == [2.0]  # the second a1 was remembered
+    assert len(fetch.calls) == 2  # a3 fell in the break
+    clock[0] += photos.BREAK_S
+    lookup.lookup("a3")
+    assert len(fetch.calls) == 3

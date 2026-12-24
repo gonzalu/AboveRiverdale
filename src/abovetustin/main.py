@@ -352,7 +352,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             else catalog(cfg.specials, specials, Descriptions.load(), airframes)
         )
         # A lookup of its own: the page is answered from other threads than the posts.
-        page_photos = None if cfg.photos is None else PhotoLookup(cfg.photos)
+        page_photos = None if cfg.photos is None else PhotoLookup(cfg.photos, pause_s=2.0)
         page = Page(cfg.log_path, cfg.image_dir, post_config, max_length, live, listed, page_photos)
         try:
             serve(cfg.web, page)

@@ -23,11 +23,15 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from abovetustin import __version__
 
 log = logging.getLogger(__name__)
+
+#: How long a lookup with a pause stops asking once the site says it is too much.
+BREAK_S = 300.0
 
 DEFAULT_URL = "https://api.planespotters.net/pub/photos/hex/{hex}"
 
@@ -74,12 +78,21 @@ class PhotoLookup:
         config: PhotoConfig,
         fetch: Callable[[str, str, float], tuple[bytes, str]] | None = None,
         clock: Callable[[], float] = time.monotonic,
+        pause_s: float = 0.0,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
+        """With ``pause_s``, for the web page, it waits that long between two aircraft
+        and takes a break of BREAK_S when the site answers 429, so that someone looking
+        through a long list does not cost the posts their photos."""
         self.config = config
         self._fetch = fetch or fetch_bytes
         self._clock = clock
         self._agent = user_agent(config.contact)
         self._cache: dict[str, tuple[float, Photo | None]] = {}
+        self._pause_s = pause_s
+        self._sleep = sleep
+        #: When the next aircraft may be asked for, and until when not to ask at all.
+        self._next_at = self._break_until = clock()
 
     def lookup(self, hex_code: str) -> Photo | None:
         """A photo of the aircraft with this address, or None."""
@@ -90,6 +103,12 @@ class PhotoLookup:
         cached = self._cache.get(key)
         if cached is not None and now - cached[0] < self.config.cache_s:
             return cached[1]
+        if self._pause_s:
+            if now < self._break_until:
+                return None
+            if now < self._next_at:
+                self._sleep(self._next_at - now)
+            self._next_at = max(now, self._next_at) + self._pause_s
         try:
             body, _ = self._fetch(
                 self.config.url.format(hex=key.upper()), self._agent, self.config.timeout_s
@@ -97,6 +116,9 @@ class PhotoLookup:
             photo = self._first_photo(json.loads(body))
         except Exception as exc:
             log.warning("photo lookup for %s failed: %s", key, exc)
+            if self._pause_s and isinstance(exc, HTTPError) and exc.code == 429:
+                self._break_until = self._clock() + BREAK_S
+                log.warning("no photos on the web page for %d minutes", BREAK_S / 60)
             return None
         self._cache[key] = (now, photo)
         self._expire(now)

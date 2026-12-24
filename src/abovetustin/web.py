@@ -368,7 +368,9 @@ def serve(config: WebConfig, page: Page) -> ThreadingHTTPServer:
                     return
             if url.path.startswith("/photo/"):
                 photo = page.photo(url.path.removeprefix("/photo/"))
-                self._send(json.dumps(photo).encode(), "application/json", "max-age=3600")
+                # No photo may only mean not now, so the browser is not to remember that.
+                cache = "no-store" if photo is None else "max-age=3600"
+                self._send(json.dumps(photo).encode(), "application/json", cache)
                 return
             self.send_error(404)
 
@@ -518,10 +520,13 @@ figure { margin: 0 0 10px; } figcaption { color: var(--dim); font-size: 12px; ma
 .facts, .skip i, .empty { color: var(--dim); } footer { margin: 20px 0; text-align: center; }
 """
 
-#: Asks for a card's photo when it comes into view, one after the other.
+#: Asks for a card's photo when it comes into view, one after the other. A card that was
+#: scrolled past before its turn waits until it is in view again.
 _PHOTOS = """
 let last = Promise.resolve();
 async function show(card) {
+  const box = card.getBoundingClientRect();
+  if (box.bottom < 0 || box.top > innerHeight) return seen.observe(card);
   try {
     const photo = await (await fetch("/photo/" + card.dataset.photo)).json();
     if (!photo) return;
