@@ -36,6 +36,7 @@ from abovetustin.source.aeroapi import AeroApi
 from abovetustin.source.airframes import AirframeDatabase
 from abovetustin.source.airlines import AirlineDirectory
 from abovetustin.source.descriptions import Descriptions
+from abovetustin.source.heights import Heights
 from abovetustin.source.photos import Photo, PhotoLookup
 from abovetustin.source.receivers import Receivers
 from abovetustin.source.route_chain import Plausibility, RouteChain, RouteSource
@@ -335,8 +336,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         log.info("special aircraft: %d on the lists", len(specials))
     live = Live(mode, receivers.status, dry_run=args.dry_run)
 
+    heights = Heights()
+
     def fetch() -> readsb.Snapshot:
         snapshot = receivers()
+        snapshot = replace(
+            snapshot, aircraft=heights.check(snapshot.aircraft, snapshot.observed_at)
+        )
         if airframes is not None:
             snapshot = replace(snapshot, aircraft=tuple(map(airframes.fill, snapshot.aircraft)))
         if specials is not None:  # after the database, which knows the registrations

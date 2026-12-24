@@ -950,6 +950,10 @@ The elevation counts as well as the distance: with `50`, an airliner at 35,000 f
 the zone when it is within about 5.6 miles and nearly overhead. To post only by distance,
 set `elevation_alarm_deg = 90`.
 
+Garbled messages sometimes carry a height no aircraft could be at. The bot ignores any
+height above 51,000 ft, and any sudden jump unless the next positions confirm it, and uses
+the last good height instead. When there is none, the post shows `?` for the height.
+
 ### `[aircraft_db]`: what each aircraft is
 
 The section being there turns it on. It downloads the
