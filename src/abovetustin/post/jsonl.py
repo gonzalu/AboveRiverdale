@@ -25,8 +25,9 @@ from abovetustin.tracker import Sighting
 #: it by the current skip rules. 4 added ``id`` and ``posts``, the manifest
 #: of where the sighting went (see :data:`abovetustin.post.Manifest`); an
 #: older record's id is still derivable, its manifest is unknown. 5 added
-#: ``special`` and ``special_group`` to the aircraft.
-SCHEMA_VERSION = 5
+#: ``special`` and ``special_group`` to the aircraft. 6 added ``skipped_by``,
+#: the rule that kept a sighting from being posted; an older record does not say.
+SCHEMA_VERSION = 6
 
 
 def record(
@@ -34,6 +35,7 @@ def record(
     image_name: str | None = None,
     posted: bool | None = None,
     posts: Manifest | None = None,
+    skipped_by: str | None = None,
 ) -> dict[str, Any]:
     """The JSON-ready form of a sighting."""
     closest = asdict(sighting.closest)
@@ -46,6 +48,7 @@ def record(
         "samples": sighting.samples,
         "image": image_name,
         "posted": posted,
+        "skipped_by": skipped_by,
         "posts": posts,
         "seen": sighting.seen,
         "closest": closest,
@@ -102,7 +105,13 @@ class JsonlLog:
         """Append the sighting, with the manifest of where it went when the
         poll loop has one: it calls this last, after the other sinks."""
         image_name = post.image_name if post.image is not None else None
-        rec = record(post.sighting, image_name, posted=post.skipped_by is None, posts=posts)
+        rec = record(
+            post.sighting,
+            image_name,
+            posted=post.skipped_by is None,
+            posts=posts,
+            skipped_by=post.skipped_by,
+        )
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a") as f:
             f.write(json.dumps(rec, separators=(",", ":")) + "\n")

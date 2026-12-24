@@ -175,3 +175,22 @@ def test_the_liveries_list_is_well_formed():
     rows = [line.split(",") for line in text.splitlines()[1:]]
     assert all(len(r) == 4 and len(r[0]) == 6 and r[3].startswith("https://") for r in rows)
     assert len({r[0] for r in rows}) == len({r[1] for r in rows}) == len(rows)
+
+
+def test_the_catalog_has_what_is_off_too_but_no_privacy_addresses(tmp_path):
+    (tmp_path / "db.csv").write_text(DATABASE, "utf-8")
+    (tmp_path / "liveries.csv").write_text(LIVERIES, "utf-8")
+    config = SpecialsConfig(
+        path=tmp_path / "db.csv",
+        liveries_path=tmp_path / "liveries.csv",
+        own=(OwnSpecial("Mine", registration="N54321"),),
+        exclude=frozenset({"4243e4"}),
+    )
+    entries = {
+        e.registration: e for e in specials.catalog(config, Specials(config, DATABASE, LIVERIES))
+    }
+    assert entries["C-GCDS"].used and entries["HL8041"].used and entries["N54321"].used
+    assert not entries["VQ-BMZ"].used  # excluded
+    assert not entries["N2"].used and entries["N2"].group == "medical"
+    assert entries["00-0001"].group == specials.US_MILITARY and not entries["00-0001"].used
+    assert "N628TS" not in entries

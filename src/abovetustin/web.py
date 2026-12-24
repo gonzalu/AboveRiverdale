@@ -2,35 +2,43 @@
 
 It reads the sightings log and the image directory and changes nothing:
 what was caught, what each post said or would have said, what was skipped,
-and how the receivers are. It has no login, so it belongs on the home
+and how the receivers are. A search goes through the sightings and, on a tab of
+its own, the lists of special aircraft. It has no login, so it belongs on the home
 network and not on the internet.
 """
 
 from __future__ import annotations
 
+import difflib
 import html
 import logging
 import re
 import threading
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from abovetustin.aircraft import Aircraft
 from abovetustin.post.jsonl import from_record, records
 from abovetustin.post.template import PostConfig, compose, variables
 from abovetustin.source.receivers import ReceiverStatus
+from abovetustin.source.specials import US_MILITARY, Listed
 from abovetustin.tracker import Sighting
 
 log = logging.getLogger(__name__)
 
 PAGE_SIZE = 30
 NEAREST = 6
+#: The tabs of sightings, and the one of the special aircraft lists.
 VIEWS = {"posts": "Posts", "skipped": "Skipped", "all": "Everything"}
+SPECIALS = "specials"
+MAX_QUERY = 80
+SUGGESTIONS = 5
 
 #: A green and a red dot.
 _WORKING, _DOWN = "&#x1F7E2;", "&#x1F534;"
@@ -60,7 +68,13 @@ class Page:
     """Builds the page from the log, which is read again only when it has grown."""
 
     def __init__(
-        self, log_path: Path, image_dir: Path, post: PostConfig, max_length: int, live: Live
+        self,
+        log_path: Path,
+        image_dir: Path,
+        post: PostConfig,
+        max_length: int,
+        live: Live,
+        listed: Sequence[Listed] | None = None,
     ) -> None:
         self.log_path = log_path
         self.image_dir = image_dir
@@ -70,6 +84,8 @@ class Page:
         self._lock = threading.Lock()
         self._size = -1
         self._records: list[dict[str, Any]] = []
+        #: The special aircraft lists with the text to search, None when they are off.
+        self._listed = None if listed is None else [(e, _listed_text(e)) for e in listed]
 
     def records(self) -> list[dict[str, Any]]:
         """Every logged sighting, oldest first."""
@@ -87,37 +103,120 @@ class Page:
         path = self.image_dir / name
         return path.read_bytes() if path.is_file() else None
 
-    def html(self, view: str = "posts", page: int = 1, now: datetime | None = None) -> str:
+    def html(
+        self, view: str = "posts", page: int = 1, now: datetime | None = None, query: str = ""
+    ) -> str:
         now = now or datetime.now(UTC)
+        query = query.strip()[:MAX_QUERY]
+        words = _words(query)
+        if not words:
+            query = ""
+        views = VIEWS if self._listed is None else {**VIEWS, SPECIALS: "Special aircraft lists"}
+        if view not in views:
+            view = "posts"
         logged = self.records()
-        wanted = [r for r in reversed(logged) if view == "all" or _posted(r) == (view == "posts")]
-        pages = max(1, -(-len(wanted) // PAGE_SIZE))
-        page = min(max(1, page), pages)
-        shown = wanted[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
-        day = [r for r in logged if now - _closest_at(r) < timedelta(hours=24)]
-        posts = sum(_posted(r) for r in day)
+        found = [r for r in logged if _matches(words, _sighting_text(r))] if words else logged
+        listed = [e for e, text in self._listed or () if _matches(words, text)]
+        posts = [r for r in found if _posted(r)]
         counts = {
-            "posts": sum(_posted(r) for r in logged),
-            "all": len(logged),
+            "posts": len(posts),
+            "skipped": len(found) - len(posts),
+            "all": len(found),
+            SPECIALS: len(listed),
         }
-        counts["skipped"] = counts["all"] - counts["posts"]
+        pages = max(1, -(-counts[view] // PAGE_SIZE))
+        page = min(max(1, page), pages)
+        part = slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+        if view == SPECIALS:
+            seen = Counter(r["closest"]["hex"] for r in logged)
+            exact = "".join(words)  # the very aircraft before those that only mention it
+            listed.sort(key=lambda e: exact not in (_plain(e.registration), _plain(e.address)))
+            cards = "".join(self._listed_card(e, seen[e.address]) for e in listed[part])
+        else:
+            wanted = [
+                r for r in reversed(found) if view == "all" or _posted(r) == (view == "posts")
+            ]
+            cards = "".join(self._card(r) for r in wanted[part])
+        if not cards:
+            cards = self._nothing(view, query, counts, logged)
         tabs = "".join(
-            f'<a href="/?view={key}"{" class=on" if key == view else ""}>'
-            f"{title} <b>{counts[key]}</b></a>"
-            for key, title in VIEWS.items()
+            f'<a href="{_link(key, query)}"{" class=on" if key == view else ""}>'
+            f"{title} <b>{counts[key]:,}</b></a>"
+            for key, title in views.items()
         )
-        cards = "".join(self._card(r) for r in shown) or "<p class=empty>Nothing here yet.</p>"
-        pager = "" if pages == 1 else self._pager(view, page, pages)
-        # A reader on page 1 wants the news; one further back wants to be left alone.
-        refresh = '<meta http-equiv="refresh" content="30">' if page == 1 else ""
-        verb = "would have been posted" if self.live.dry_run else "posted"
+        pager = "" if pages == 1 else self._pager(view, page, pages, query)
+        # A reader on page 1 wants the news; one further back, or searching, wants to be left alone.
+        live = page == 1 and not query and view != SPECIALS
+        refresh = '<meta http-equiv="refresh" content="30">' if live else ""
         return (
             '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
             f"{refresh}<title>AboveRiverdale</title><style>{_STYLE}</style></head><body>"
-            f"<header><h1>&#x2708;&#xFE0F; AboveRiverdale</h1>{self._status(now)}"
-            f"<p><b>Last 24 hours:</b> {posts} {verb}, {len(day) - posts} skipped.</p></header>"
+            '<header><h1><a href="/">&#x2708;&#xFE0F; AboveRiverdale</a></h1>'
+            f"{'' if query else self._status(now) + self._last_day(logged, now)}</header>"
+            f"{self._search(view, query)}"
             f"<nav>{tabs}</nav><main>{cards}</main>{pager}</body></html>"
+        )
+
+    def _last_day(self, logged: Sequence[dict[str, Any]], now: datetime) -> str:
+        day = [r for r in logged if now - _closest_at(r) < timedelta(hours=24)]
+        posts = sum(_posted(r) for r in day)
+        verb = "would have been posted" if self.live.dry_run else "posted"
+        return f"<p><b>Last 24 hours:</b> {posts} {verb}, {len(day) - posts} skipped.</p>"
+
+    @staticmethod
+    def _search(view: str, query: str) -> str:
+        clear = f' <a href="{_link(view)}">Clear</a>' if query else ""
+        return (
+            f'<form action="/" role="search"><input type="hidden" name="view" value="{view}">'
+            f'<input type="search" name="q" value="{_e(query)}" maxlength="{MAX_QUERY}" '
+            'aria-label="Search" placeholder="Registration, callsign, type, owner...">'
+            f"<button>Search</button>{clear}</form>"
+        )
+
+    def _nothing(
+        self, view: str, query: str, counts: dict[str, int], logged: Sequence[dict[str, Any]]
+    ) -> str:
+        """What to say in place of an empty list, with the nearest names for a typo."""
+        if not query:
+            return "<p class=empty>Nothing here yet.</p>"
+        quoted = f"<b>{_e(query)}</b>"
+        if view in VIEWS and counts["all"]:
+            other = "skipped" if view == "posts" else "posts"
+            return (
+                f"<p class=empty>No {view} match {quoted}, but there are "
+                f'<a href="{_link(other, query)}">{counts[other]} under {VIEWS[other]}</a>.</p>'
+            )
+        if view == SPECIALS:
+            text = f"{quoted} is not on the lists."
+            names = {e.registration for e, _ in self._listed or ()}
+        else:
+            text = f"No sightings match {quoted}, posted or skipped."
+            names = {r["closest"].get(k) for r in logged for k in ("registration", "flight")}
+        plain = {_plain(name): name.strip() for name in names if name}
+        near = difflib.get_close_matches(_plain(query), plain, SUGGESTIONS, 0.75)
+        links = ", ".join(f'<a href="{_link(view, plain[n])}">{_e(plain[n])}</a>' for n in near)
+        return f"<p class=empty>{text}{f' Close to it: {links}' if links else ''}</p>"
+
+    @staticmethod
+    def _listed_card(entry: Listed, seen: int) -> str:
+        title = entry.registration or entry.address.upper()
+        facts = [f for f in (entry.name, entry.type) if f]
+        if entry.group == US_MILITARY:
+            use = "US military: the bot knows these from its aircraft database"
+        else:
+            use = f"Group {entry.group}: " + ("on" if entry.used else "off in your settings")
+        times = "once" if seen == 1 else f"{seen} times"
+        sightings = (
+            f'<a href="{_link("all", entry.address)}">Seen {times}</a>' if seen else "Not seen yet"
+        )
+        address = (
+            f" <i>{_e(entry.address.upper())}</i>" if entry.registration and entry.address else ""
+        )
+        return (
+            f"<article class=skip><p><b>{_e(title)}</b>{address}</p>"
+            f"<p class=facts>{' &#xB7; '.join(map(_e, dict.fromkeys(facts)))}<br>{_e(use)}</p>"
+            f"<p>{sightings}</p></article>"
         )
 
     def _status(self, now: datetime) -> str:
@@ -163,8 +262,10 @@ class Page:
         known = " &#xB7; ".join(map(_e, facts))
         when = self._local(sighting.closest.observed_at)
         if not _posted(record):
+            rule = record.get("skipped_by")
+            why = f"skipped by {_e(rule)}" if rule else "skipped"
             return (
-                f"<article class=skip><p><b>{_e(v['flight'])}</b> <i>skipped</i> &#xB7; {when}</p>"
+                f"<article class=skip><p><b>{_e(v['flight'])}</b> <i>{why}</i> &#xB7; {when}</p>"
                 f"<p class=facts>{known}<br>{v['dist_mi']} mi away at "
                 f"{v['alt_ft_comma']} ft</p></article>"
             )
@@ -185,11 +286,12 @@ class Page:
         return f"{moment.astimezone(self.post.tz):%a %b %d, %H:%M}"
 
     @staticmethod
-    def _pager(view: str, page: int, pages: int) -> str:
-        newer = f'<a href="/?view={view}&page={page - 1}">&#x2190; Newer</a>' if page > 1 else ""
-        older = (
-            f'<a href="/?view={view}&page={page + 1}">Older &#x2192;</a>' if page < pages else ""
-        )
+    def _pager(view: str, page: int, pages: int, query: str) -> str:
+        newer = older = ""
+        if page > 1:
+            newer = f'<a href="{_link(view, query, page - 1)}">&#x2190; Previous</a>'
+        if page < pages:
+            older = f'<a href="{_link(view, query, page + 1)}">Next &#x2192;</a>'
         return f"<footer>{newer} Page {page} of {pages} {older}</footer>"
 
 
@@ -205,8 +307,9 @@ def serve(config: WebConfig, page: Page) -> ThreadingHTTPServer:
                 number = query.get("page", ["1"])[0]
                 try:
                     body = page.html(
-                        view if view in VIEWS else "posts",
-                        int(number) if number.isascii() and number.isdigit() else 1,
+                        view,
+                        int(number[:9]) if number.isascii() and number.isdigit() else 1,
+                        query=query.get("q", [""])[0],
                     ).encode()
                 except Exception:
                     log.exception("web page failed")
@@ -246,6 +349,54 @@ def _posted(record: dict[str, Any]) -> bool:
     return record.get("posted") is not False
 
 
+def _plain(text: str) -> str:
+    """``T7-CZW`` and ``t7czw`` are the same."""
+    return "".join(filter(str.isalnum, text)).upper()
+
+
+def _words(text: str) -> list[str]:
+    return [plain for word in text.split() if (plain := _plain(word))]
+
+
+def _search_text(address: str, *parts: str | None) -> str:
+    """What a search looks through. The address is only found whole, marked so by
+    _matches, as three or four of its digits turn up in many others."""
+    return " ".join([f"={_plain(address)}=", *_words(" ".join(p for p in parts if p))])
+
+
+def _matches(words: Sequence[str], text: str) -> bool:
+    """Whether every word is somewhere in the text, or is the address."""
+    return all(word in text.partition(" ")[2] or f"={word}=" in text for word in words)
+
+
+def _sighting_text(record: dict[str, Any]) -> str:
+    c = record["closest"]
+    airports = (record.get("route") or {}).get("airports", ())
+    return _search_text(
+        c["hex"],
+        *(c.get(k) for k in ("registration", "flight", "aircraft_type", "description", "owner")),
+        c.get("special"),
+        c.get("special_group"),
+        record.get("operator"),
+        "military" if (c.get("db_flags") or 0) & 1 else None,
+        *(a.get(k) for a in airports for k in ("icao", "iata", "location")),
+    )
+
+
+def _listed_text(entry: Listed) -> str:
+    return _search_text(entry.address, entry.registration, entry.name, entry.type, entry.group)
+
+
+def _link(view: str, query: str = "", page: int = 1) -> str:
+    """The address of a tab, ready for an href."""
+    parts: dict[str, str | int] = {"view": view}
+    if query:
+        parts["q"] = query
+    if page > 1:
+        parts["page"] = page
+    return _e("/?" + urlencode(parts))
+
+
 def _closest_at(record: dict[str, Any]) -> datetime:
     return datetime.fromisoformat(record["closest"]["observed_at"])
 
@@ -280,7 +431,14 @@ ul { margin: 4px 0; padding: 0; list-style: none; }
 .lists { display: flex; flex-wrap: wrap; gap: 8px 48px; margin: 10px 0; }
 .dry, .live { padding: 2px 8px; border-radius: 4px; color: #fff; font-weight: 600; }
 .dry { background: #8a5a00; } .live { background: #14713d; } .bad { color: #d33; }
-nav { display: flex; gap: 8px; margin: 16px 0; }
+h1 a { color: inherit; text-decoration: none; }
+form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0; }
+input[type=search], button { font: inherit; padding: 8px 12px; border-radius: 8px;
+  border: 1px solid var(--line); }
+input[type=search] { flex: 1 1 200px; min-width: 0; max-width: 480px; background: var(--card);
+  color: inherit; }
+button { background: #1d6fb8; border-color: #1d6fb8; color: #fff; cursor: pointer; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
 nav a { padding: 6px 14px; border: 1px solid var(--line); border-radius: 16px;
   text-decoration: none; }
 nav a.on { background: #1d6fb8; border-color: #1d6fb8; color: #fff; }

@@ -10,6 +10,7 @@ from abovetustin.post.jsonl import JsonlLog
 from abovetustin.post.template import PostConfig
 from abovetustin.render import MapImage
 from abovetustin.source.receivers import ReceiverStatus
+from abovetustin.source.specials import Listed
 from abovetustin.tracker import Sighting
 from abovetustin.web import PAGE_SIZE, Live, Page, WebConfig, serve
 
@@ -80,6 +81,51 @@ def test_older_sightings_are_on_further_pages(page):
     assert "N0X passed" in page.html(page=99, now=NOW)
 
 
+def test_search_ignores_dashes_and_capitals_and_keeps_the_tabs_apart(page):
+    log(page, "T7CZW", hex="500296", r="T7-CZW")
+    log(page, "QTR1", skipped_by="post.rules[0]", r="A7-CGI", hex="06a1ce")
+    text = page.html("all", now=NOW, query="t7-czw")
+    assert "T7CZW passed" in text and "QTR1" not in text
+    assert 'http-equiv="refresh"' not in text
+    assert "skipped by post.rules[0]" in page.html("skipped", now=NOW, query="a7cgi")
+    assert "T7CZW passed" in page.html("all", now=NOW, query="500296")
+    assert "No sightings match" in page.html("all", now=NOW, query="5002")  # not part of one
+    assert "No posts match" in page.html(now=NOW, query="QTR1")
+    assert "1 under Skipped" in page.html(now=NOW, query="QTR1")
+
+
+def test_a_typo_gets_a_suggestion(page):
+    log(page, "N757TD")
+    text = page.html("all", now=NOW, query="N2757TD")
+    assert "No sightings match" in text and "q=N757TD" in text
+
+
+def test_a_search_is_escaped_and_carried_to_the_next_page(page):
+    text = page.html(now=NOW, query='"><script>x')
+    assert "<script" not in text
+    for n in range(PAGE_SIZE + 1):
+        log(page, f"N{n}X")
+    assert "/?view=posts&amp;q=n+x&amp;page=2" in page.html(now=NOW, query="n x")
+
+
+def test_the_lists_have_a_tab_of_their_own(page):
+    assert "Special aircraft lists" not in page.html(now=NOW)
+    listed = [
+        Listed("ae0001", "99-0003", "United States Air Force", "C-32A", "us_military", False),
+        Listed("a00002", "N1", "NASA, not N2", "Gulfstream", "unusual", True),
+        Listed("a00003", "N2", "City <police>", "Bell 429", "police", False),
+    ]
+    page = Page(page.log_path, page.image_dir, page.post, 280, page.live, listed)
+    log(page, "NYPD1", hex="a00003")
+    text = page.html("specials", now=NOW, query="N2")
+    assert text.index("<b>N2</b>") < text.index("<b>N1</b>")
+    assert "Group police: off" in text and "Group unusual: on" in text
+    assert "Seen once" in text and "Not seen yet" in text
+    assert "&lt;police&gt;" in text and "NYPD1" not in text
+    assert "aircraft database" in page.html("specials", now=NOW, query="990003")
+    assert "is not on the lists" in page.html("specials", now=NOW, query="ZZZ")
+
+
 def test_server(page):
     post = log(page, "AF1")
     (page.image_dir / post.image_name).write_bytes(b"jpeg bytes")
@@ -88,6 +134,7 @@ def test_server(page):
     base = f"http://127.0.0.1:{server.server_address[1]}"
     try:
         assert b"AF1 passed" in urlopen(f"{base}/?view=nonsense&page=x").read()
+        assert b"AF1 passed" in urlopen(f"{base}/?view=all&q=af%2D1").read()
         assert urlopen(f"{base}/images/{post.image_name}").read() == b"jpeg bytes"
         for path in (
             "/images/log.jsonl",

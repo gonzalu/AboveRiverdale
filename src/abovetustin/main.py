@@ -45,7 +45,7 @@ from abovetustin.source.routes import (
     RouteApiSource,
     StandingDataSource,
 )
-from abovetustin.source.specials import Specials
+from abovetustin.source.specials import Specials, catalog
 from abovetustin.tracker import Sighting, Tracker
 from abovetustin.web import Live, Page, serve
 
@@ -345,7 +345,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if cfg.web is not None:
         post_config, max_length = _shown_post(cfg)
-        page = Page(cfg.log_path, cfg.image_dir, post_config, max_length, live)
+        listed = (
+            None if cfg.specials is None or specials is None else catalog(cfg.specials, specials)
+        )
+        page = Page(cfg.log_path, cfg.image_dir, post_config, max_length, live, listed)
         try:
             serve(cfg.web, page)
         except OSError as exc:

@@ -39,6 +39,8 @@ DEFAULT_LIVERIES_PATH = Path("~/.local/share/abovetustin/liveries.csv")
 LIVERIES = "liveries"
 #: The group of a ``[[specials.aircraft]]`` entry that names none.
 FAVORITES = "favorites"
+#: Only in the catalog; not a group for the config.
+US_MILITARY = "us_military"
 
 #: Group names for the config, with what is in each.
 GROUPS = {
@@ -130,6 +132,19 @@ class SpecialsConfig:
     refresh_s: float = 86400.0
 
 
+@dataclass(frozen=True, slots=True)
+class Listed:
+    """One entry of the lists, for looking them up."""
+
+    address: str
+    registration: str
+    name: str
+    type: str
+    group: str
+    #: Whether the bot treats it as special: its group is on and it is not excluded.
+    used: bool
+
+
 class Specials:
     """Marks the special aircraft among those heard."""
 
@@ -200,6 +215,37 @@ class Specials:
         if LIVERIES in config.groups:
             liveries = text(config.liveries_url, config.liveries_path, "icao")
         return cls(config, database, liveries)
+
+
+def catalog(config: SpecialsConfig, specials: Specials) -> tuple[Listed, ...]:
+    """Everything on the local copies of the lists and the config's own, also what
+    is in a group that is off. US military aircraft are in it too, under
+    US_MILITARY, though the bot knows those by the aircraft database's flag."""
+
+    def text(path: Path) -> str:
+        path = path.expanduser()
+        return path.read_text("utf-8-sig", "replace") if path.exists() else ""
+
+    entries = [(o.address or "", o.registration or "", o.name, "", o.group) for o in config.own]
+    entries += [
+        (address, registration, special.name, "", special.group)
+        for address, registration, special in _livery_rows(text(config.liveries_path))
+    ]
+    for row in csv.reader(text(config.path).splitlines()[1:]):
+        if len(row) < 10 or len(row[0]) != 6:
+            continue
+        us_military = row[5] == "Mil" and row[0].upper().startswith("A")
+        group = US_MILITARY if us_military else _group(row[0].upper(), row[5], row[9])
+        if group is not None:
+            name = _name(row[2], row[3])
+            entries.append((row[0].lower(), row[1].strip(), name, row[3].strip(), group))
+    return tuple(
+        Listed(
+            address, registration, name, kind, group,
+            used=group != US_MILITARY and specials.find(address, registration) is not None,
+        )
+        for address, registration, name, kind, group in entries
+    )  # fmt: skip
 
 
 def plain_registration(registration: str) -> str:

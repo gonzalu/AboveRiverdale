@@ -167,7 +167,16 @@ seconds:
 - the nearest aircraft right now
 - **Posts**: the map and the exact text of everything posted, or that would have been.
   Once live, each links to the post on X
-- **Skipped**: what came through the zone but was left out by your rules
+- **Skipped**: what came through the zone but was left out by your rules, and by which
+  one: `post.rules[0]` is the first
+- **Special aircraft lists**: everything on the lists behind
+  [`[specials]`](#special-aircraft-specials), also what is in a group you have off, with
+  how often the bot has seen it
+
+**Search** goes through all of it, and each tab shows how many it found. Type any part of
+a registration, callsign, type, owner, airline, airport or special name, or a whole hex
+address. Dashes and capitals don't matter, so `t7czw` finds T7-CZW, and with several words
+all of them have to match. A search of the sightings covers the whole log, posted or not.
 
 It only shows things; nothing can be changed from it. It has no password and says how far
 aircraft are from you, so **keep it on your own network** and do not forward the port.
