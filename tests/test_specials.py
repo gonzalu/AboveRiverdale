@@ -194,3 +194,35 @@ def test_the_catalog_has_what_is_off_too_but_no_privacy_addresses(tmp_path):
     assert not entries["N2"].used and entries["N2"].group == "medical"
     assert entries["00-0001"].group == specials.US_MILITARY and not entries["00-0001"].used
     assert "N628TS" not in entries
+
+
+def test_the_catalog_takes_year_and_owner_only_for_the_same_registration(tmp_path):
+    (tmp_path / "db.csv").write_text(DATABASE, "utf-8")
+    config = SpecialsConfig(path=tmp_path / "db.csv", liveries_path=tmp_path / "none.csv")
+
+    class Airframes:
+        def __init__(self, registration):
+            self.registration = registration
+
+        def details(self, address):
+            return self.registration, "2003", "CIRQUE LLC"
+
+    def entry(registration):
+        found = specials.catalog(config, Specials(config, DATABASE), None, Airframes(registration))
+        return next(e for e in found if e.registration == "C-GCDS")
+
+    assert (entry("CGCDS").year, entry("CGCDS").owner) == ("2003", "CIRQUE LLC")
+    assert (entry("C-XXXX").year, entry("C-XXXX").owner) == ("", "")
+
+
+def test_a_registration_that_was_only_reserved_is_left_out(tmp_path):
+    row = "A34877,N310SX,Falcon Landing LLC,Not Yet Allocated,ZZZZ,Civ,a,b,c,Bizjets,\n"
+    (tmp_path / "db.csv").write_text(DATABASE + row, "utf-8")
+    config = SpecialsConfig(
+        groups=frozenset(specials.GROUPS),
+        path=tmp_path / "db.csv",
+        liveries_path=tmp_path / "none.csv",
+    )
+    found = Specials(config, DATABASE + row)
+    assert found.find("a34877", "N310SX") is None
+    assert "N310SX" not in {e.registration for e in specials.catalog(config, found)}

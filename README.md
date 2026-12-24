@@ -171,7 +171,15 @@ seconds:
   one: `post.rules[0]` is the first
 - **Special aircraft lists**: everything on the lists behind
   [`[specials]`](#special-aircraft-specials), also what is in a group you have off, with
-  how often the bot has seen it
+  how often the bot has seen it. Each has links to its photos and to where it is now, and
+  a photo from planespotters.net if your config uses its photos (`photo` under `[post]`)
+
+**Who is behind it.** Many jets belong to a company with a name that says nothing, like
+Falcon Landing LLC. For about 130 owners the page says who that is, or what the company
+does. They are in
+[`descriptions.csv`](src/abovetustin/source/descriptions.csv), each with its source, and are
+shown only here, never in a post. To add one, put a line in that file with the owner as the
+page shows it, a registration or an address under `match`, then rebuild.
 
 **Search** goes through all of it, and each tab shows how many it found. Type any part of
 a registration, callsign, type, owner, airline, airport or special name, or a whole hex

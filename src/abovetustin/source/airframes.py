@@ -76,6 +76,11 @@ class AirframeDatabase:
             owner=aircraft.owner or owner or None,
         )
 
+    def details(self, address: str) -> tuple[str, str, str]:
+        """The registration, year and owner, each empty when not known."""
+        row = self._lookup(address.upper())
+        return ("", "", "") if row is None else (row[1], row[5], row[6])
+
     def _lookup(self, hex_code: str) -> Row | None:
         if self._db is None:
             return None

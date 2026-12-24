@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import difflib
 import html
+import json
 import logging
 import re
 import threading
@@ -25,7 +26,9 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from abovetustin.aircraft import Aircraft
 from abovetustin.post.jsonl import from_record, records
+from abovetustin.post.links import Link, live_links, photo_links
 from abovetustin.post.template import PostConfig, compose, variables
+from abovetustin.source.photos import PhotoLookup
 from abovetustin.source.receivers import ReceiverStatus
 from abovetustin.source.specials import US_MILITARY, Listed
 from abovetustin.tracker import Sighting
@@ -75,6 +78,7 @@ class Page:
         max_length: int,
         live: Live,
         listed: Sequence[Listed] | None = None,
+        photos: PhotoLookup | None = None,
     ) -> None:
         self.log_path = log_path
         self.image_dir = image_dir
@@ -86,6 +90,10 @@ class Page:
         self._records: list[dict[str, Any]] = []
         #: The special aircraft lists with the text to search, None when they are off.
         self._listed = None if listed is None else [(e, _listed_text(e)) for e in listed]
+        #: The first entry of an address is the one the bot goes by.
+        self._by_address = {e.address: e for e in reversed(listed or ()) if e.address}
+        self._photos = photos
+        self._photo_lock = threading.Lock()
 
     def records(self) -> list[dict[str, Any]]:
         """Every logged sighting, oldest first."""
@@ -103,6 +111,17 @@ class Page:
         path = self.image_dir / name
         return path.read_bytes() if path.is_file() else None
 
+    def photo(self, address: str) -> dict[str, str] | None:
+        """A photo of an aircraft on the lists, with its credit; None when there is none.
+        One at a time, to go easy on planespotters.net."""
+        if self._photos is None or address not in self._by_address:
+            return None
+        with self._photo_lock:
+            photo = self._photos.lookup(address)
+        if photo is None:
+            return None
+        return {"src": photo.data_url, "link": photo.link, "photographer": photo.photographer}
+
     def html(
         self, view: str = "posts", page: int = 1, now: datetime | None = None, query: str = ""
     ) -> str:
@@ -115,7 +134,7 @@ class Page:
         if view not in views:
             view = "posts"
         logged = self.records()
-        found = [r for r in logged if _matches(words, _sighting_text(r))] if words else logged
+        found = [r for r in logged if _matches(words, self._text(r))] if words else logged
         listed = [e for e, text in self._listed or () if _matches(words, text)]
         posts = [r for r in found if _posted(r)]
         counts = {
@@ -145,6 +164,7 @@ class Page:
             for key, title in views.items()
         )
         pager = "" if pages == 1 else self._pager(view, page, pages, query)
+        script = f"<script>{_PHOTOS}</script>" if view == SPECIALS and self._photos else ""
         # A reader on page 1 wants the news; one further back, or searching, wants to be left alone.
         live = page == 1 and not query and view != SPECIALS
         refresh = '<meta http-equiv="refresh" content="30">' if live else ""
@@ -155,8 +175,14 @@ class Page:
             '<header><h1><a href="/">&#x2708;&#xFE0F; AboveRiverdale</a></h1>'
             f"{'' if query else self._status(now) + self._last_day(logged, now)}</header>"
             f"{self._search(view, query)}"
-            f"<nav>{tabs}</nav><main>{cards}</main>{pager}</body></html>"
+            f"<nav>{tabs}</nav><main>{cards}</main>{pager}{script}</body></html>"
         )
+
+    def _text(self, record: dict[str, Any]) -> str:
+        """What a search of the sightings looks through."""
+        entry = self._by_address.get(record["closest"]["hex"])
+        text = _sighting_text(record)
+        return text if entry is None else " ".join([text, *_words(_who(entry))])
 
     def _last_day(self, logged: Sequence[dict[str, Any]], now: datetime) -> str:
         day = [r for r in logged if now - _closest_at(r) < timedelta(hours=24)]
@@ -200,8 +226,16 @@ class Page:
 
     @staticmethod
     def _listed_card(entry: Listed, seen: int) -> str:
-        title = entry.registration or entry.address.upper()
-        facts = [f for f in (entry.name, entry.type) if f]
+        aircraft = [f for f in (entry.registration, entry.type, entry.year) if f]
+        title = entry.known_as or entry.name
+        # The type stands in for an owner without a name.
+        title = "" if title == entry.type and entry.registration else title
+        owners = {_plain(n): n for n in (entry.owner, entry.name) if n and n != entry.type}
+        owners.pop(_plain(title), None)
+        if len(owners) == 2 and _plain(entry.owner).startswith(_plain(entry.name)):
+            del owners[_plain(entry.name)]  # DJT Operations, DJT OPERATIONS I LLC
+        owner = f"Owner: {_e(' / '.join(reversed(owners.values())))}<br>" if owners else ""
+        about = f"<p>{_e(entry.about)}</p>" if entry.about else ""
         if entry.group == US_MILITARY:
             use = "US military: the bot knows these from its aircraft database"
         else:
@@ -210,12 +244,14 @@ class Page:
         sightings = (
             f'<a href="{_link("all", entry.address)}">Seen {times}</a>' if seen else "Not seen yet"
         )
-        address = (
-            f" <i>{_e(entry.address.upper())}</i>" if entry.registration and entry.address else ""
-        )
+        address = f" <i>{_e(entry.address.upper())}</i>" if entry.address else ""
         return (
-            f"<article class=skip><p><b>{_e(title)}</b>{address}</p>"
-            f"<p class=facts>{' &#xB7; '.join(map(_e, dict.fromkeys(facts)))}<br>{_e(use)}</p>"
+            f'<article class=skip data-photo="{_e(entry.address)}">'
+            + (f"<h2>{_e(title)}</h2>" if title else "")
+            + f"{about}<p><b>{' &#xB7; '.join(map(_e, aircraft))}</b>{address}</p>"
+            f"<p class=facts>{owner}{_e(use)}</p>"
+            f"{_links('Photos', photo_links(entry.address, entry.registration))}"
+            f"{_links('Track', live_links(entry.address))}"
             f"<p>{sightings}</p></article>"
         )
 
@@ -260,6 +296,12 @@ class Page:
         if sighting.closest.special:
             facts.append(f"special: {sighting.closest.special}")
         known = " &#xB7; ".join(map(_e, facts))
+        c = sighting.closest
+        entry = self._by_address.get(c.hex)
+        who = _e(_who(entry)) if entry else ""
+        more = f"<p>{who}</p>" if who else ""
+        if not c.is_anonymous:
+            more += _links("Photos", photo_links(c.hex, c.registration or ""))
         when = self._local(sighting.closest.observed_at)
         if not _posted(record):
             rule = record.get("skipped_by")
@@ -267,7 +309,7 @@ class Page:
             return (
                 f"<article class=skip><p><b>{_e(v['flight'])}</b> <i>{why}</i> &#xB7; {when}</p>"
                 f"<p class=facts>{known}<br>{v['dist_mi']} mi away at "
-                f"{v['alt_ft_comma']} ft</p></article>"
+                f"{v['alt_ft_comma']} ft</p>{more}</article>"
             )
         name = record.get("image")
         picture = ""
@@ -278,7 +320,7 @@ class Page:
         text = compose(sighting, self.post, self.max_length)
         return (
             f"<article>{picture}<p class=post>{_e(text)}</p>"
-            f"<p class=facts>{known}</p>"
+            f"<p class=facts>{known}</p>{more}"
             f"<p>{_outcome(record)} &#xB7; {when}</p></article>"
         )
 
@@ -324,6 +366,10 @@ def serve(config: WebConfig, page: Page) -> ThreadingHTTPServer:
                     kind = "image/png" if name.endswith(".png") else "image/jpeg"
                     self._send(image, kind, "max-age=86400")
                     return
+            if url.path.startswith("/photo/"):
+                photo = page.photo(url.path.removeprefix("/photo/"))
+                self._send(json.dumps(photo).encode(), "application/json", "max-age=3600")
+                return
             self.send_error(404)
 
         def _send(self, body: bytes, content_type: str, cache: str) -> None:
@@ -384,7 +430,26 @@ def _sighting_text(record: dict[str, Any]) -> str:
 
 
 def _listed_text(entry: Listed) -> str:
-    return _search_text(entry.address, entry.registration, entry.name, entry.type, entry.group)
+    return _search_text(
+        entry.address,
+        entry.registration, entry.name, entry.type, entry.group,
+        entry.known_as, entry.about, entry.owner,
+    )  # fmt: skip
+
+
+def _who(entry: Listed) -> str:
+    """``Donald Trump: His own Boeing 757...``, or just the part there is."""
+    return ": ".join(part for part in (entry.known_as, entry.about) if part)
+
+
+def _links(title: str, links: Sequence[Link]) -> str:
+    if not links:
+        return ""
+    shown = " &#xB7; ".join(
+        f'<a href="{_e(link.url)}" target="_blank" rel="noopener noreferrer">{_e(link.label)}</a>'
+        for link in links
+    )
+    return f"<p class=links>{title}: {shown}</p>"
 
 
 def _link(view: str, query: str = "", page: int = 1) -> str:
@@ -447,5 +512,40 @@ main { display: grid; gap: 16px; align-items: start;
 article { padding: 12px; background: var(--card); border: 1px solid var(--line);
   border-radius: 8px; overflow-wrap: anywhere; }
 article img { display: block; width: 100%; height: auto; border-radius: 4px; }
+h2 { margin: 0; font-size: 18px; line-height: 1.25; }
+figure { margin: 0 0 10px; } figcaption { color: var(--dim); font-size: 12px; margin-top: 4px; }
+.links { font-size: 14px; }
 .facts, .skip i, .empty { color: var(--dim); } footer { margin: 20px 0; text-align: center; }
+"""
+
+#: Asks for a card's photo when it comes into view, one after the other.
+_PHOTOS = """
+let last = Promise.resolve();
+async function show(card) {
+  try {
+    const photo = await (await fetch("/photo/" + card.dataset.photo)).json();
+    if (!photo) return;
+    const figure = document.createElement("figure"), image = new Image();
+    image.src = photo.src;
+    image.alt = "";
+    const credit = document.createElement("a");
+    credit.href = /^https:/.test(photo.link) ? photo.link : "https://www.planespotters.net/";
+    credit.target = "_blank";
+    credit.rel = "noopener noreferrer";
+    credit.textContent = "\u00a9 " + (photo.photographer || "unknown") + " / planespotters.net";
+    const caption = document.createElement("figcaption");
+    caption.append(credit);
+    figure.append(image, caption);
+    card.prepend(figure);
+  } catch {}
+}
+const seen = new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    seen.unobserve(entry.target);
+    last = last.then(() => show(entry.target));
+  }
+});
+for (const card of document.querySelectorAll("[data-photo]:not([data-photo=''])"))
+  seen.observe(card);
 """

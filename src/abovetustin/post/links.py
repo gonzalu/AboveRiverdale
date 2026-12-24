@@ -89,6 +89,31 @@ SITES: dict[str, tuple[str, Callable[[Aircraft], str | None]]] = {
 _WRITTEN = {"jetphotos": "JetPhotos", "airliners.net": "Airliners"}
 
 
+def photo_links(address: str, registration: str) -> list[Link]:
+    """Where to see photos of an aircraft, for the web page."""
+    links = []
+    if registration:
+        plain = quote(registration, safe="")
+        links = [
+            Link("JetPhotos", f"https://www.jetphotos.com/registration/{plain}"),
+            Link("Airliners.net", f"https://www.airliners.net/search?registrationActual={plain}"),
+        ]
+    if address:
+        links.append(Link("Planespotters", f"https://www.planespotters.net/hex/{address.upper()}"))
+    return links
+
+
+def live_links(address: str) -> list[Link]:
+    """Where to see an aircraft now, for the web page. Not FlightAware, which hides
+    many private aircraft when their owners ask."""
+    if not address:
+        return []
+    return [
+        Link(host, f"https://globe.{host}/?icao={address.lower()}")
+        for host in ("adsb.lol", "adsb.fi")
+    ]
+
+
 def tracking_links(sighting: Sighting, sites: tuple[str, ...]) -> list[Link]:
     """The links the config asks for, in its order, that apply to this sighting."""
     a = sighting.closest

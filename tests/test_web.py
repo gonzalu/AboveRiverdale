@@ -9,6 +9,7 @@ from abovetustin.post import Post
 from abovetustin.post.jsonl import JsonlLog
 from abovetustin.post.template import PostConfig
 from abovetustin.render import MapImage
+from abovetustin.source.photos import Photo
 from abovetustin.source.receivers import ReceiverStatus
 from abovetustin.source.specials import Listed
 from abovetustin.tracker import Sighting
@@ -118,12 +119,47 @@ def test_the_lists_have_a_tab_of_their_own(page):
     page = Page(page.log_path, page.image_dir, page.post, 280, page.live, listed)
     log(page, "NYPD1", hex="a00003")
     text = page.html("specials", now=NOW, query="N2")
-    assert text.index("<b>N2</b>") < text.index("<b>N1</b>")
+    assert text.index("<b>N2 ") < text.index("<b>N1 ")
     assert "Group police: off" in text and "Group unusual: on" in text
     assert "Seen once" in text and "Not seen yet" in text
     assert "&lt;police&gt;" in text and "NYPD1" not in text
     assert "aircraft database" in page.html("specials", now=NOW, query="990003")
     assert "is not on the lists" in page.html("specials", now=NOW, query="ZZZ")
+
+
+class FakePhotos:
+    def __init__(self):
+        self.asked = []
+
+    def lookup(self, address):
+        self.asked.append(address)
+        return Photo(b"jpeg", "image/jpeg", "https://www.planespotters.net/photo/1", "Jo")
+
+
+def test_a_card_says_who_is_behind_the_owner(page):
+    entry = Listed(
+        "aa3410", "N757AF", "DJT Operations", "Boeing 757", "famous", True,
+        known_as="Donald Trump", about="His own <757>", year="1991", owner="DJT OPERATIONS I LLC",
+    )  # fmt: skip
+    photos = FakePhotos()
+    page = Page(page.log_path, page.image_dir, page.post, 280, page.live, [entry], photos)
+    log(page, "N757AF", skipped_by="post.rules[0]", hex="aa3410", r="N757AF")
+    text = page.html("specials", now=NOW, query="trump")
+    assert "<h2>Donald Trump</h2><p>His own &lt;757&gt;</p>" in text
+    assert "N757AF &#xB7; Boeing 757 &#xB7; 1991" in text
+    assert "Owner: DJT OPERATIONS I LLC" in text
+    assert "https://www.jetphotos.com/registration/N757AF" in text
+    assert "https://www.planespotters.net/hex/AA3410" in text
+    assert "/photo/" in text and not photos.asked  # only when the card is looked at
+    sightings = page.html("skipped", now=NOW, query="trump")
+    assert "Donald Trump: His own &lt;757&gt;" in sightings and "/hex/AA3410" in sightings
+    assert page.photo("aa3410")["photographer"] == "Jo"
+    assert page.photo("a00001") is None and photos.asked == ["aa3410"]
+
+
+def test_an_anonymous_sighting_gets_no_photo_links(page):
+    log(page, "TISB", skipped_by="x", hex="~2af51c")
+    assert "planespotters" not in page.html("skipped", now=NOW)
 
 
 def test_server(page):
@@ -136,6 +172,7 @@ def test_server(page):
         assert b"AF1 passed" in urlopen(f"{base}/?view=nonsense&page=x").read()
         assert b"AF1 passed" in urlopen(f"{base}/?view=all&q=af%2D1").read()
         assert urlopen(f"{base}/images/{post.image_name}").read() == b"jpeg bytes"
+        assert urlopen(f"{base}/photo/a1b2c3").read() == b"null"
         for path in (
             "/images/log.jsonl",
             "/images/../secret.jpg",

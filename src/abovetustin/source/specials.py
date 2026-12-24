@@ -23,7 +23,9 @@ from pathlib import Path
 from uuid import uuid4
 
 from abovetustin.aircraft import Aircraft
+from abovetustin.source.airframes import AirframeDatabase
 from abovetustin.source.airlines import fetch_bytes
+from abovetustin.source.descriptions import Descriptions
 
 log = logging.getLogger(__name__)
 
@@ -97,6 +99,8 @@ _CATEGORY_GROUPS = {
     "Fire Fighting": "firefighting",
     "Coastguard": "coastguard",
 }
+#: The type of a registration that was only reserved; others have had some of them since.
+_RESERVED = "Not Yet Allocated"
 #: Owners that say nothing; the type is shown instead.
 _NAMELESS = frozenset({"", "private", "corporate", "tbc", "unknown", "????"})
 
@@ -143,6 +147,12 @@ class Listed:
     group: str
     #: Whether the bot treats it as special: its group is on and it is not excluded.
     used: bool
+    #: Who that is and a line about them, from ``descriptions.csv``; both may be empty.
+    known_as: str = ""
+    about: str = ""
+    #: From the aircraft database, when it knows the same registration.
+    year: str = ""
+    owner: str = ""
 
 
 class Specials:
@@ -217,7 +227,12 @@ class Specials:
         return cls(config, database, liveries)
 
 
-def catalog(config: SpecialsConfig, specials: Specials) -> tuple[Listed, ...]:
+def catalog(
+    config: SpecialsConfig,
+    specials: Specials,
+    descriptions: Descriptions | None = None,
+    airframes: AirframeDatabase | None = None,
+) -> tuple[Listed, ...]:
     """Everything on the local copies of the lists and the config's own, also what
     is in a group that is off. US military aircraft are in it too, under
     US_MILITARY, though the bot knows those by the aircraft database's flag."""
@@ -232,20 +247,30 @@ def catalog(config: SpecialsConfig, specials: Specials) -> tuple[Listed, ...]:
         for address, registration, special in _livery_rows(text(config.liveries_path))
     ]
     for row in csv.reader(text(config.path).splitlines()[1:]):
-        if len(row) < 10 or len(row[0]) != 6:
+        if len(row) < 10 or len(row[0]) != 6 or row[3].strip() == _RESERVED:
             continue
         us_military = row[5] == "Mil" and row[0].upper().startswith("A")
         group = US_MILITARY if us_military else _group(row[0].upper(), row[5], row[9])
         if group is not None:
             name = _name(row[2], row[3])
             entries.append((row[0].lower(), row[1].strip(), name, row[3].strip(), group))
-    return tuple(
-        Listed(
-            address, registration, name, kind, group,
-            used=group != US_MILITARY and specials.find(address, registration) is not None,
-        )
-        for address, registration, name, kind, group in entries
-    )  # fmt: skip
+    listed = []
+    for address, registration, name, kind, group in entries:
+        used = group != US_MILITARY and specials.find(address, registration) is not None
+        found = None if descriptions is None else descriptions.find(address, registration, name)
+        known, year, owner = ("", "", "") if airframes is None else airframes.details(address)
+        if plain_registration(known) != plain_registration(registration):
+            year = owner = ""  # the address has gone to another aircraft since
+        listed.append(
+            Listed(
+                address, registration, name, kind, group, used,
+                known_as=found.name if found else "",
+                about=found.about if found else "",
+                year=year,
+                owner=owner,
+            )
+        )  # fmt: skip
+    return tuple(listed)
 
 
 def plain_registration(registration: str) -> str:
@@ -271,7 +296,7 @@ def _database_rows(text: str) -> Iterator[tuple[str, Special]]:
     """plane-alert-db: address, registration, operator, type, ICAO type, whether it is
     Civ, Mil, Pol or Gov, three tags, category, link."""
     for row in csv.reader(text.splitlines()[1:]):
-        if len(row) < 10:
+        if len(row) < 10 or row[3].strip() == _RESERVED:
             continue
         address, operator, kind, sector, category = row[0], row[2], row[3], row[5], row[9]
         group = _group(address.upper(), sector, category)

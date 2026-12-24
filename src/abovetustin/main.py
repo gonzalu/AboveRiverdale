@@ -35,6 +35,7 @@ from abovetustin.source import readsb
 from abovetustin.source.aeroapi import AeroApi
 from abovetustin.source.airframes import AirframeDatabase
 from abovetustin.source.airlines import AirlineDirectory
+from abovetustin.source.descriptions import Descriptions
 from abovetustin.source.photos import Photo, PhotoLookup
 from abovetustin.source.receivers import Receivers
 from abovetustin.source.route_chain import Plausibility, RouteChain, RouteSource
@@ -346,9 +347,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     if cfg.web is not None:
         post_config, max_length = _shown_post(cfg)
         listed = (
-            None if cfg.specials is None or specials is None else catalog(cfg.specials, specials)
+            None
+            if cfg.specials is None or specials is None
+            else catalog(cfg.specials, specials, Descriptions.load(), airframes)
         )
-        page = Page(cfg.log_path, cfg.image_dir, post_config, max_length, live, listed)
+        # A lookup of its own: the page is answered from other threads than the posts.
+        page_photos = None if cfg.photos is None else PhotoLookup(cfg.photos)
+        page = Page(cfg.log_path, cfg.image_dir, post_config, max_length, live, listed, page_photos)
         try:
             serve(cfg.web, page)
         except OSError as exc:
